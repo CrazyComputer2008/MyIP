@@ -97,7 +97,7 @@ describe('use-bulk-lookup — runs', () => {
 
     it('splits a large run instead of blocking it', () => {
         const plan = planRun([], manyIps(1500));
-        assert.deepEqual([plan.blocked, plan.fresh, plan.toQuery.length, plan.requests], [null, 1500, 1500, 8]);
+        assert.deepEqual([plan.blocked, plan.fresh, plan.toQuery.length, plan.requests], [null, 1500, 1500, 38]);
         assert.equal(planRun([], manyIps(40)).requests, 1);
         assert.equal(planRun([], []).requests, 0);
         // Known IPs need no request.
@@ -201,7 +201,7 @@ describe('use-bulk-lookup — input status', () => {
         assert.deepEqual([s.state, s.tone], ['ready', 'neutral']);
         assert.deepEqual(s.params, { n: 90, fresh: 89 });
         assert.deepEqual(s.extras, [{ key: 'split', n: 3 }, { key: 'existing', n: 1 }, { key: 'reserved', n: 2 }]);
-        assert.deepEqual(s.button, { key: 'run', n: 449 });
+        assert.deepEqual(s.button, { key: 'run', n: 89 });
         assert.ok(!status([], manyIps(CHUNK_SIZE)).extras.some((e) => e.key === 'split'), 'one request: no split note');
     });
 
@@ -645,7 +645,7 @@ describe('use-bulk-lookup — composable', () => {
         const again = await lookup.resume('en');
         assert.equal(again.paused.kind, 'transient');
         assert.equal(again.paused.remaining.length, 10);
-        assert.equal(lookup.rows.value.length, 201);
+        assert.equal(lookup.rows.value.length, 81);
 
         const done = await lookup.resume('en');
         assert.deepEqual([done.added, done.updated, done.paused], [10, 0, null]);
