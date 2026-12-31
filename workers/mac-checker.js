@@ -1,8 +1,6 @@
 import { normalizeMacQuery, MAC_HEX_LENGTH } from "../common/mac-input.js";
 
 const MEMORY_CACHE_MS = 6 * 60 * 60 * 1000;
-const REGISTRY_REFRESH_MS = 24 * 60 * 60 * 1000;
-const IEEE_BASE = "https://standards-oui.ieee.org";
 
 export const OUI_REGISTRIES = [
   { registry: "MA-L", file: "oui.csv", url: IEEE_BASE + "/oui/oui.csv", hexLength: 6, min: 28000 },
@@ -177,75 +175,31 @@ const readR2Registries = async (bucket) => {
   if (objects.some((object) => !object)) return null;
 
   const texts = {};
-  let oldestUpload = Infinity;
   for (let i = 0; i < objects.length; i++) {
-    const object = objects[i];
-    texts[OUI_REGISTRIES[i].file] = await object.text();
-    const uploadedAt = new Date(object.uploaded).getTime();
-    if (Number.isFinite(uploadedAt)) oldestUpload = Math.min(oldestUpload, uploadedAt);
+    texts[OUI_REGISTRIES[i].file] = await objects[i].text();
   }
 
   return {
     texts,
-    blocks: readOuiRegistries(texts),
-    uploadedAt: oldestUpload === Infinity ? 0 : oldestUpload
+    blocks: readOuiRegistries(texts)
   };
 };
 
-const downloadRegistries = async (bucket, fetchImpl) => {
-  const entries = await Promise.all(OUI_REGISTRIES.map(async (spec) => {
-    const response = await fetchImpl(spec.url, {
-      headers: { Accept: "text/csv" },
-      signal: AbortSignal.timeout(20000)
-    });
-    if (!response.ok) {
-      throw new Error("IEEE " + spec.registry + " download returned HTTP " + response.status);
-    }
-    const text = await response.text();
-    const parsed = parseRegistry(text, spec);
-    return { spec, text, parsed };
-  }));
-
-  await Promise.all(entries.map(({ spec, text }) => bucket.put(spec.file, text, {
-    httpMetadata: { contentType: "text/csv; charset=utf-8" }
-  })));
-
-  const blocks = new Map();
-  for (const { parsed } of entries) {
-    for (const [hex, block] of parsed) blocks.set(hex, block);
-  }
-  return blocks;
-};
-
-export const getOuiBlocks = async (bucket, fetchImpl = fetch) => {
+/**
+ * Query path is intentionally read-only. The scheduled GitHub Actions job
+ * owns all IEEE downloads, validation and R2 writes; requests only load the
+ * last complete R2 snapshot into the isolate cache.
+ */
+export const getOuiBlocks = async (bucket) => {
   if (!bucket) throw new Error("R2 binding MYIP_DATASETS is missing");
   if (cachedBlocks && Date.now() - cachedAt < MEMORY_CACHE_MS) return cachedBlocks;
   if (pendingLoad) return pendingLoad;
 
   pendingLoad = (async () => {
-    let stored = null;
-    let storedError = null;
-    try {
-      stored = await readR2Registries(bucket);
-    } catch (error) {
-      storedError = error;
+    const stored = await readR2Registries(bucket);
+    if (!stored) {
+      throw new Error("IEEE MAC registry snapshot is missing from R2; run the scheduled GitHub Actions updater");
     }
-
-    const stale = !stored || !stored.uploadedAt || Date.now() - stored.uploadedAt > REGISTRY_REFRESH_MS;
-    if (stale) {
-      try {
-        const fresh = await downloadRegistries(bucket, fetchImpl);
-        cachedBlocks = fresh;
-        cachedAt = Date.now();
-        return fresh;
-      } catch (error) {
-        if (!stored) throw storedError || error;
-        // Keep the last validated R2 snapshot available during an IEEE outage.
-        console.warn("IEEE MAC registry refresh failed; serving the last validated R2 snapshot:", error.message);
-      }
-    }
-
-    if (!stored) throw storedError || new Error("IEEE MAC registries are unavailable");
     cachedBlocks = stored.blocks;
     cachedAt = Date.now();
     return cachedBlocks;
@@ -259,20 +213,32 @@ export const getOuiBlocks = async (bucket, fetchImpl = fetch) => {
 };
 
 export const getOuiStorageStatus = async (bucket) => {
-  if (!bucket) return { configured: false, ready: false, files: 0 };
-  const results = await Promise.all(OUI_REGISTRIES.map((spec) => bucket.head(spec.file)));
+  if (!bucket) return { configured: false, ready: false, files: 0, checkedAt: null };
+  const [results, statusObject] = await Promise.all([
+    Promise.all(OUI_REGISTRIES.map((spec) => bucket.head(spec.file))),
+    bucket.head("oui-registry-status.json")
+  ]);
   const files = results.filter(Boolean).length;
-  return { configured: true, ready: files === OUI_REGISTRIES.length, files };
+  const metadata = statusObject?.customMetadata || {};
+  return {
+    configured: true,
+    ready: files === OUI_REGISTRIES.length,
+    files,
+    checkedAt: metadata.lastchecked || null,
+    changedRegistries: metadata.changedregistries
+      ? metadata.changedregistries.split(",").filter(Boolean)
+      : []
+  };
 };
 
-export const handleMacChecker = async (req, res, { bucket, fetchImpl = fetch } = {}) => {
+export const handleMacChecker = async (req, res, { bucket } = {}) => {
   const raw = req.query?.mac;
   if (!raw) return res.status(400).json({ error: "No MAC address provided" });
   const hex = normalizeMacQuery(String(raw));
   if (!hex) return res.status(400).json({ error: "Invalid MAC address" });
 
   try {
-    const blocks = await getOuiBlocks(bucket, fetchImpl);
+    const blocks = await getOuiBlocks(bucket);
     return res.json(describeMac(blocks, hex));
   } catch (error) {
     console.error("MAC checker Worker lookup failed:", error);
