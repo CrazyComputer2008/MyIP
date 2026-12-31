@@ -49,6 +49,10 @@ Add `IPCHECKING_API_ENDPOINT` as a plain-text variable containing the base URL s
 
 MaxMind itself does not need a Worker API key when using the R2-backed GeoLite2 files. Do not commit secret values to Git or expose them in the frontend.
 
+## Tor exit node check
+
+The Advanced Tools page `/tools/torexitcheck` queries the Tor Project TorDNSEL DNS exit list through Cloudflare public DoH. It accepts public IPv4 addresses only and reports a match when the A response is `127.0.0.2`; when listed, the page also shows returned relay fingerprints. The API is `/api/tor-exit-check?ip=1.2.3.4`, edge-cached for one hour, and requires no API key or extra binding. A non-match means only that the address was not listed at query time; it does not rule out VPNs, Tor bridges, or other proxies.
+
 ## Domain security audit
 
 The Advanced Tools page `/tools/domainsecurity` uses Cloudflare's public DNS-over-HTTPS JSON resolver to inspect A, AAAA, NS, MX, CAA, DNSKEY, SPF, DMARC, MTA-STS and TLS-RPT records. Users may optionally supply a known DKIM selector to check its TXT record; there is no reliable way to enumerate all provider-specific DKIM selectors automatically. The API is `/api/domain-security?domain=example.com`, requires a same-site Referer, and is edge-cached for one hour. No API key or additional Cloudflare binding is required.
@@ -88,6 +92,7 @@ Migrated to Workers:
 - `/api/ooni-blocking`
 - `/api/rpki-check` (RIPEstat BGP prefix + RPKI validation; no API key)
 - `/api/domain-security` (DNS records and email-security configuration via public DoH; no API key)
+- `/api/tor-exit-check` (TorDNSEL IPv4 exit lookup via public DoH; no API key)
 - `/api/_worker/health`
 
 Other APIs remain explicitly unavailable until migrated. Health confirms Worker and R2 dataset readiness; it does not validate provider API credentials or MaxMind licensing.
