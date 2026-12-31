@@ -4,6 +4,7 @@ import { httpServerHandler } from "cloudflare:node";
 import { isValidDomain, isValidIP, isUsablePublicIP } from "../common/valid-ip.js";
 import { setUpstreamUserAgent } from "../common/fetch-with-timeout.js";
 import bulkLookupHandler from "./bulk-lookup.js";
+import rpkiCheckHandler from "./rpki-check.js";
 import { lookupMaxMindR2, getMaxMindStorageStatus } from "./maxmind-r2.js";
 import whoisHandler from "./whois.js";
 import dnsResolverHandler from "./dns-resolver.js";
@@ -144,7 +145,8 @@ app.get("/api/_worker/health", async (_req, res) => {
       "ipblocklist",
       "github-stars",
       "globalping-probes",
-      "ooni-blocking"
+      "ooni-blocking",
+      "rpki-check"
     ]
   });
 });
@@ -196,6 +198,7 @@ app.get("/api/dnsresolver", dnsResolverHandler);
 app.get("/api/github-stars", publicCache(DAY), githubStarsHandler);
 app.get("/api/globalping-probes", publicCache(7 * DAY), globalpingProbesHandler);
 app.get("/api/ooni-blocking", requireDomain, publicCache(DAY), ooniBlockingHandler);
+app.get("/api/rpki-check", requirePublicIP, publicCache(60 * 60), rpkiCheckHandler);
 
 app.use("/api", (req, res) => {
   res.status(501).json({
