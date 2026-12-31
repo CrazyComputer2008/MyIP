@@ -3,7 +3,8 @@ import { parseCidr, formatIPv4 } from "../common/ip-math.js";
 import { getMaxMindReaders } from "./maxmind-r2.js";
 
 const RADAR_TIMEOUT_MS = 12000;
-const OUTAGE_TIMEOUT_MS = 25000;\nconst RADAR_CACHE_HOST = "https://ip.qfj-homelab.net";
+const OUTAGE_TIMEOUT_MS = 25000;
+const RADAR_CACHE_HOST = "https://ip.qfj-homelab.net";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_EVENTS = 30;
 const HIJACK_MIN_CONFIDENCE = 12;
