@@ -9,6 +9,7 @@ import whoisHandler from "./whois.js";
 import dnsResolverHandler from "./dns-resolver.js";
 
 import ipLocateHandler from "../api/iplocate.js";
+import ipInfoHandler from "../api/ipinfo.js";
 import ipApiComHandler from "../api/ipapi-com.js";
 import bigDataCloudHandler from "../api/bigdatacloud.js";
 import ipApiIsHandler from "../api/ipapi-is.js";
@@ -158,6 +159,7 @@ app.get("/api/configs", publicCache(60), async (_req, res) => {
     map: false,
     maxmind: Boolean(maxmindStatus.ready),
     iplocate: Boolean(process.env.IPLOCATE_IO_API_KEY),
+    ipinfo: Boolean(process.env.IPINFO_API_KEY || process.env.IPINFO_API_TOKEN),
     bigdatacloud: Boolean(process.env.BIGDATACLOUD_API_KEY),
     ipapiis: Boolean(process.env.IPAPIIS_API_KEY),
     ip2locationio: Boolean(process.env.IP2LOCATION_API_KEY),
@@ -170,6 +172,7 @@ app.get("/api/configs", publicCache(60), async (_req, res) => {
 });
 
 app.get("/api/iplocate", requirePublicIP, publicCache(DAY), ipLocateHandler);
+app.get("/api/ipinfo", requirePublicIP, publicCache(DAY), ipInfoHandler);
 app.get("/api/ipapicom", requirePublicIP, publicCache(DAY), ipApiComHandler);
 app.get("/api/bigdatacloud", requirePublicIP, publicCache(DAY), bigDataCloudHandler);
 app.get("/api/ipapiis", requirePublicIP, publicCache(DAY), ipApiIsHandler);
