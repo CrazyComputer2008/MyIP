@@ -1,6 +1,5 @@
 import { normalizeMacQuery, MAC_HEX_LENGTH } from "../common/mac-input.js";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const MEMORY_CACHE_MS = 6 * 60 * 60 * 1000;
 const REGISTRY_REFRESH_MS = 24 * 60 * 60 * 1000;
 const IEEE_BASE = "https://standards-oui.ieee.org";
