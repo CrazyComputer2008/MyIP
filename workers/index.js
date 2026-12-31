@@ -4,6 +4,7 @@ import { httpServerHandler } from "cloudflare:node";
 import { isValidDomain, isValidIP, isUsablePublicIP } from "../common/valid-ip.js";
 import { isValidBgpPrefix } from "../common/bgp-prefix.js";
 import { parseAsnInput } from "../common/asn-input.js";
+import { parseApiKeys } from "../common/api-keys.js";
 import { setUpstreamUserAgent } from "../common/fetch-with-timeout.js";
 import bulkLookupHandler from "./bulk-lookup.js";
 import { lookupMaxMindR2, getMaxMindStorageStatus } from "./maxmind-r2.js";
@@ -171,15 +172,15 @@ app.get("/api/configs", publicCache(60 * 60), async (_req, res) => {
   const maxmindStatus = await getMaxMindStorageStatus().catch(() => ({ ready: false }));
 
   res.json({
-    map: Boolean(process.env.GOOGLE_MAP_API_KEY),
+    map: parseApiKeys(process.env.GOOGLE_MAP_API_KEY).length > 0,
     maxmind: Boolean(maxmindStatus.ready),
-    iplocate: Boolean(process.env.IPLOCATE_IO_API_KEY),
-    ipinfo: Boolean(process.env.IPINFO_API_KEY || process.env.IPINFO_API_TOKEN),
-    bigdatacloud: Boolean(process.env.BIGDATACLOUD_API_KEY),
-    ipapiis: Boolean(process.env.IPAPIIS_API_KEY),
-    ip2locationio: Boolean(process.env.IP2LOCATION_API_KEY),
+    iplocate: parseApiKeys(process.env.IPLOCATE_IO_API_KEY).length > 0,
+    ipinfo: parseApiKeys(process.env.IPINFO_API_KEY, process.env.IPINFO_API_TOKEN).length > 0,
+    bigdatacloud: parseApiKeys(process.env.BIGDATACLOUD_API_KEY).length > 0,
+    ipapiis: parseApiKeys(process.env.IPAPIIS_API_KEY).length > 0,
+    ip2locationio: parseApiKeys(process.env.IP2LOCATION_API_KEY).length > 0,
     ipChecking: Boolean(process.env.IPCHECKING_API_KEY && process.env.IPCHECKING_API_ENDPOINT),
-    cloudFlare: Boolean(process.env.CLOUDFLARE_API_KEY || process.env.CLOUDFLARE_API),
+    cloudFlare: parseApiKeys(process.env.CLOUDFLARE_API_KEY || process.env.CLOUDFLARE_API).length > 0,
     reportSharing: isReportSharingConfigured(),
     userStorage: false,
     bulkLookupSource: "maxmind"
