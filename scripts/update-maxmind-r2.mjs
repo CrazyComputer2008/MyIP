@@ -240,6 +240,17 @@ async function updateCity(tempDir) {
   await decompressGzip(archivePath, databasePath);
 
   const validated = await validateDatabase(databasePath, "GeoLite2-City");
+  if (previous?.sha256 === validated.sha256) {
+    console.log("City database content is unchanged; skipping the R2 write.");
+    return {
+      updated: false,
+      contentUnchanged: true,
+      sourceCommit: commit.sha,
+      buildEpoch: validated.buildEpoch,
+      size: validated.size,
+    };
+  }
+
   await uploadToR2(databasePath, CITY_FILE, {
     sourcerepo: CITY_REPO,
     sourcecommit: commit.sha,
