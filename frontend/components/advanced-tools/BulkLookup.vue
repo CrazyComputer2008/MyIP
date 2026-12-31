@@ -14,6 +14,10 @@
         <div class="text-sm text-muted-foreground space-y-1.5 leading-relaxed">
             <p>{{ t('bulklookup.Note') }}</p>
             <p>{{ t('bulklookup.Note2', { max: MAX_ROWS.toLocaleString(lang), source: sourceLabel }) }}</p>
+            <p v-if="bulkSourceId === 'ip2locationio'">
+                IP geolocation data by
+                <a href="https://www.ip2location.io/" target="_blank" rel="noopener" class="underline underline-offset-2">IP2Location.io</a>.
+            </p>
         </div>
 
         <BulkLookupInput ref="inputRef" :rows="rows" :running="isRunning" :progress="progress" @run="onRun" />
@@ -198,7 +202,7 @@ const {
     run, resume, removeRow, clearRows, toggleStar, setNote,
 } = useBulkLookup();
 
-const SOURCE_NAMES = { maxmind: 'MaxMind GeoLite2' };
+const SOURCE_NAMES = { ip2locationio: 'IP2Location.io' };
 
 const countryName = (code) => getCountryName(code, lang.value);
 // Search matches a country by its UI-language name and its English one.
@@ -398,8 +402,9 @@ const exportCsv = () => {
 };
 
 // ── Data source, named in Note 2 ─────────────────────────────────────────
+const bulkSourceId = computed(() => store.configs?.bulkLookupSource || source.value?.id);
 const sourceLabel = computed(() => {
-    const id = store.configs?.bulkLookupSource || source.value?.id;
+    const id = bulkSourceId.value;
     const name = id ? SOURCE_NAMES[id] ?? id : '';
     if (!name) return t('bulklookup.SourceFallback');
     const build = source.value?.build ? formatIsoDate(source.value.build, lang.value) : '';
