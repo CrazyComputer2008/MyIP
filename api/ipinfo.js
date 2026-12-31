@@ -10,7 +10,7 @@ export const isConfigured = () => Boolean(getIpInfoKeys());
 
 const asnAndOrg = (value) => {
   if (typeof value !== "string") return { asn: "N/A", org: "N/A" };
-  const match = /^(AS\\d+)\\s*(.*)$/i.exec(value.trim());
+  const match = /^(AS[0-9]+)[ \\t]*(.*)$/i.exec(value.trim());
   return match
     ? { asn: match[1].toUpperCase(), org: match[2] || "N/A" }
     : { asn: "N/A", org: value.trim() || "N/A" };
