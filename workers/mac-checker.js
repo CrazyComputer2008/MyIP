@@ -226,9 +226,9 @@ export const getOuiStorageStatus = async (bucket) => {
     ready: files === OUI_REGISTRIES.length,
     files,
     checkedAt: metadata.lastchecked || null,
-    changedRegistries: metadata.changedregistries
-      ? metadata.changedregistries.split(";").filter(Boolean)
-      : []
+    changedRegistries: (metadata.updatedregistries || metadata.changedregistries || "")
+      .split(";")
+      .filter(Boolean)
   };
 };
 
