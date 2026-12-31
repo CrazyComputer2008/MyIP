@@ -84,6 +84,12 @@ describe('buildDbUrl()', () => {
     assert.equal(buildDbUrl(db, '1.1.1.1', null), '/api/x?ip=1.1.1.1&lang=en');
   });
 
+  it('builds the IPinfo.io lookup URL without changing existing source ids', () => {
+    const ipinfo = IP_DATABASES.find((db) => db.id === 7);
+    assert.equal(ipinfo.slug, 'ipinfo');
+    assert.equal(buildDbUrl(ipinfo, '8.8.8.8', 'en'), '/api/ipinfo?ip=8.8.8.8');
+  });
+
   it('handles urls without {{lang}} placeholder', () => {
     const noLangDb = { url: '/api/y?ip={{ip}}' };
     assert.equal(buildDbUrl(noLangDb, '8.8.8.8', 'zh'), '/api/y?ip=8.8.8.8');
