@@ -93,7 +93,7 @@ function readR2Metadata(objectKey) {
   }
 }
 
-async function downloadToFile(url, destination, headers = {}) {
+async function downloadToFile(url, destination, headers = {}, label = "database") {
   const response = await fetch(url, {
     headers,
     redirect: "follow",
@@ -101,11 +101,30 @@ async function downloadToFile(url, destination, headers = {}) {
   });
 
   if (!response.ok || !response.body) {
-    const message = await response.text().catch(() => "");
-    throw new Error("Download failed with HTTP " + response.status + (message ? ": " + message.slice(0, 160) : ""));
+    // Do not include the URL or response body: MaxMind's legacy download URL
+    // contains the license key in its query string.
+    throw new Error("Download failed for " + label + " with HTTP " + response.status);
   }
 
   await pipeline(Readable.fromWeb(response.body), createWriteStream(destination, { flags: "w" }));
+}
+
+async function getMaxMindLastModified(url) {
+  const response = await fetch(url, {
+    method: "HEAD",
+    redirect: "follow",
+    signal: AbortSignal.timeout(30_000),
+  });
+
+  if (!response.ok) {
+    throw new Error("MaxMind update check failed with HTTP " + response.status);
+  }
+
+  const value = response.headers.get("last-modified");
+  if (!value) return null;
+
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? timestamp : null;
 }
 
 async function decompressGzip(source, destination) {
@@ -217,7 +236,7 @@ async function updateCity(tempDir) {
   const sourceUrl = "https://raw.githubusercontent.com/" + CITY_REPO + "/" + commit.sha + "/" + CITY_ARCHIVE;
 
   console.log("Downloading City database from " + CITY_REPO + "@" + commit.sha.slice(0, 12));
-  await downloadToFile(sourceUrl, archivePath);
+  await downloadToFile(sourceUrl, archivePath, {}, "GeoLite2-City");
   await decompressGzip(archivePath, databasePath);
 
   const validated = await validateDatabase(databasePath, "GeoLite2-City");
@@ -236,13 +255,7 @@ async function updateCity(tempDir) {
   };
 }
 
-async function updateAsn(tempDir) {
-  const licenseKey = process.env.MAXMIND_LICENSE_KEY;
-  if (!licenseKey) {
-    console.log("MAXMIND_LICENSE_KEY is not configured; keeping the existing ASN R2 object unchanged.");
-    return { updated: false, skipped: true };
-  }
-
+async function updateAsn(tempDir, licenseKey) {
   const archivePath = join(tempDir, ASN_ARCHIVE);
   const extractedDir = join(tempDir, "asn-extracted");
   const databasePath = join(tempDir, ASN_FILE);
@@ -251,8 +264,31 @@ async function updateAsn(tempDir) {
   url.searchParams.set("license_key", licenseKey);
   url.searchParams.set("suffix", "tar.gz");
 
-  console.log("Downloading the ASN database from MaxMind.");
-  await downloadToFile(url, archivePath);
+  // HEAD checks whether MaxMind has published a newer database. MaxMind
+  // documents that these update-check requests do not count toward the
+  // GeoLite daily database-download limit.
+  const previous = readR2Metadata(ASN_FILE);
+  const remoteLastModified = await getMaxMindLastModified(url);
+  const previousBuildTime = Date.parse(previous?.buildepoch || "");
+
+  if (remoteLastModified && Number.isFinite(previousBuildTime) &&
+      remoteLastModified <= previousBuildTime) {
+    console.log("ASN database is already current (MaxMind Last-Modified: " +
+      new Date(remoteLastModified).toISOString() + ").");
+    return {
+      updated: false,
+      buildEpoch: previous.buildepoch,
+      checkedAt: new Date().toISOString(),
+    };
+  }
+
+  if (!remoteLastModified) {
+    console.log("MaxMind did not provide a valid Last-Modified header; downloading to verify the ASN database.");
+  } else {
+    console.log("MaxMind ASN database is newer than the R2 copy; downloading the update.");
+  }
+
+  await downloadToFile(url, archivePath, {}, "MaxMind GeoLite2-ASN");
 
   await mkdir(extractedDir, { recursive: true });
   const tarResult = spawnSync("tar", ["-xzf", archivePath, "-C", extractedDir], {
@@ -269,9 +305,8 @@ async function updateAsn(tempDir) {
   await copyFile(extracted, databasePath);
 
   const validated = await validateDatabase(databasePath, "GeoLite2-ASN");
-  const previous = readR2Metadata(ASN_FILE);
   if (previous?.sha256 === validated.sha256) {
-    console.log("ASN database content has not changed.");
+    console.log("ASN database checksum is unchanged; skipping the R2 write.");
     return { updated: false, buildEpoch: validated.buildEpoch };
   }
 
@@ -287,12 +322,14 @@ async function updateAsn(tempDir) {
     size: validated.size,
   };
 }
-
 async function main() {
+  // Require the credential up front so this workflow can never silently
+  // succeed while leaving the ASN database stale.
+  const licenseKey = required("MAXMIND_LICENSE_KEY");
   const tempDir = await mkdtemp(join(tmpdir(), "myip-maxmind-r2-"));
   try {
     const city = await updateCity(tempDir);
-    const asn = await updateAsn(tempDir);
+    const asn = await updateAsn(tempDir, licenseKey);
 
     console.log("MaxMind R2 update finished.");
     console.log(JSON.stringify({ city, asn }, null, 2));
