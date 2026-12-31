@@ -10,10 +10,10 @@ import {
 } from '../frontend/data/ip-databases.js';
 
 describe('IP_DATABASES', () => {
-  it('has 6 unique ids covering 0–5', () => {
-    assert.equal(IP_DATABASES.length, 6);
+  it('has 7 unique ids covering 0–6', () => {
+    assert.equal(IP_DATABASES.length, 7);
     const ids = IP_DATABASES.map((d) => d.id);
-    assert.deepEqual([...ids].sort((a, b) => a - b), [0, 1, 2, 3, 4, 5]);
+    assert.deepEqual([...ids].sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6]);
   });
 
   // ids are stored in visitors' preferences: reordering the list must never
@@ -27,6 +27,7 @@ describe('IP_DATABASES', () => {
       'IP-API.com': 3,
       BigDataCloud: 4,
       'IPLocate.io': 5,
+      MaxMind: 6,
     });
   });
 
@@ -96,7 +97,7 @@ describe('buildDbUrl()', () => {
 
 describe('applyConfigAvailability()', () => {
   // Shape of a real /api/configs payload (booleans only).
-  const configs = { ipChecking: true, iplocate: false, bigdatacloud: true, ipapiis: false, ip2locationio: true };
+  const configs = { ipChecking: true, iplocate: false, bigdatacloud: true, ipapiis: false, ip2locationio: true, maxmind: true };
 
   it('follows the configKey flag for keyed sources', () => {
     const out = applyConfigAvailability(createInitialIpDBs(), configs);
@@ -106,6 +107,7 @@ describe('applyConfigAvailability()', () => {
     assert.equal(byId[2], true);   // ip2locationio: true
     assert.equal(byId[4], true);   // bigdatacloud: true
     assert.equal(byId[5], false);  // iplocate: false
+    assert.equal(byId[6], true);   // maxmind: true
   });
 
   it('drops IPCheck.ing (id 0) when ipChecking is false', () => {
@@ -115,7 +117,7 @@ describe('applyConfigAvailability()', () => {
 
   it('keeps key-free sources always enabled', () => {
     const allOff = applyConfigAvailability(createInitialIpDBs(),
-      { ipChecking: false, iplocate: false, bigdatacloud: false, ipapiis: false, ip2locationio: false });
+      { ipChecking: false, iplocate: false, bigdatacloud: false, ipapiis: false, ip2locationio: false, maxmind: false });
     for (const id of [3]) {
       assert.equal(allOff.find((db) => db.id === id).enabled, true, `id ${id} must stay enabled`);
     }
