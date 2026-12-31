@@ -64,7 +64,7 @@ const populateWorkerEnvironment = (_req, _res, next) => {
     }
   }
 
-  const siteUrl = (process.env.VITE_SITE_URL || "https://ip.qfj-homelab.net").replace(/\\/+$/, "");
+  const siteUrl = (process.env.VITE_SITE_URL || "https://ip.qfj-homelab.net").replace(/\/+$/, "");
   setUpstreamUserAgent("MyIP/8.4.0/" + siteUrl);
   next();
 };
