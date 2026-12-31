@@ -28,14 +28,17 @@ After deployment, `/api/_worker/health` reports `maxmindR2.configured`, `maxmind
 
 ## Runtime secrets
 
-Add provider keys in **Workers & Pages → myip → Settings → Variables and Secrets** as Secrets, not plain-text variables:
+Add provider credentials in **Workers & Pages → myip → Settings → Variables and Secrets**:
 
+**Secrets**
 - `IPLOCATE_IO_API_KEY`
 - `BIGDATACLOUD_API_KEY`
 - `IPAPIIS_API_KEY`
 - `IP2LOCATION_API_KEY`
 - `IPCHECKING_API_KEY`
-- `IPCHECKING_API_ENDPOINT`
+
+**Plain-text variable**
+- `IPCHECKING_API_ENDPOINT` — the base URL supplied by your IPCheck.ing account.
 
 Never commit secret values to Git or expose them in the frontend.
 
