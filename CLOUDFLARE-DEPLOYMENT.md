@@ -4,6 +4,16 @@ Production branch: `cloudflare`
 Worker: `myip`
 Production domain: `ip.qfj-homelab.net`
 
+## Public hostname policy
+
+This deployment is intended to be reachable only through the custom domain `ip.qfj-homelab.net`. The Wrangler configuration explicitly sets:
+
+- `workers_dev: false` — disables the default Worker `*.workers.dev` route.
+- `preview_urls: false` — disables Worker Version URLs and `workers.dev` Preview URLs.
+
+Keep these settings in `wrangler.jsonc`; a Dashboard-only change to disable `workers.dev` can be reverted by a later Wrangler deployment if the config does not also say `workers_dev: false`. The custom domain is managed separately and remains enabled.
+
+
 ## MaxMind GeoLite2 databases in R2
 
 The individual MaxMind IP source and Bulk IP Lookup both use local MaxMind database files stored in a private Cloudflare R2 bucket. They do not call a hosted MaxMind API for each lookup and do not consume a per-IP hosted API query quota.
