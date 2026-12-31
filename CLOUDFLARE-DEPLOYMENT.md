@@ -25,21 +25,22 @@ Create (or reuse) a private R2 bucket named `myip-datasets` in **Cloudflare Dash
 
 Keep the bucket private. Do not enable public access or attach a public custom domain.
 
-Upload the two uncompressed binary database files to the bucket root with these exact object names:
+Upload the uncompressed binary database files to the bucket root with these exact object names:
 
-- `GeoLite2-City.mmdb`
-- `GeoLite2-ASN.mmdb`
+- `GeoLite2-City.mmdb` — required; provides country, city, region and coordinates.
+- `GeoLite2-ASN.mmdb` — required; provides ASN and organization.
+- `GeoLite2-Country.mmdb` — optional standalone country database, used as a fallback when the City record has no country.
 
-Upload the actual `.mmdb` files, not the downloaded `.tar.gz` archives. The City database provides country, city, region and coordinates; the ASN database provides ASN and organization. Obtain and use the files in accordance with the applicable MaxMind/GeoLite2 license and attribution requirements.
+Upload the actual `.mmdb` files, not the downloaded `.tar.gz` archives. The automatic updater maintains all three objects.
 
-The Worker checks both R2 object names when it serves `/api/configs`. The MaxMind source is enabled only when both files exist. Verify:
+The Worker requires City and ASN for the MaxMind source to be enabled. Country is reported separately by the health endpoint and remains optional so the existing MaxMind source continues to operate before the first Country upload. Verify:
 
 - `/api/_worker/health` reports `datasets.maxmind.ready: true`.
 - `/api/configs` reports `maxmind: true` and `bulkLookupSource: "maxmind"`.
 
-The Worker lazily loads both databases and caches parsed readers per isolate for up to one hour. Replacing an R2 object takes effect after the cache expires in an active isolate; a code redeployment is not required.
+The Worker lazily loads City and ASN readers and caches them per isolate for up to one hour. The standalone Country database is loaded only when a City lookup has no country record; this keeps its memory cost out of normal lookups. Replacing an R2 object takes effect after the cache expires in an active isolate; a code redeployment is not required.
 
-**Worker memory consideration:** Cloudflare Workers have a 128 MiB memory limit per isolate. The reader loads the two database files into memory, so use the GeoLite2 City and ASN databases (not larger GeoIP2 commercial databases) and monitor Worker Metrics after the first lookup. Large database files or concurrent runtime overhead can cause resource-limit errors.
+**Worker memory consideration:** Cloudflare Workers have a 128 MiB memory limit per isolate. The City and ASN readers are loaded into memory; the Country reader is lazy-loaded only when needed. Use GeoLite2 databases (not larger GeoIP2 commercial databases) and monitor Worker Metrics after the first lookups. Large database files or concurrent runtime overhead can cause resource-limit errors.
 
 ## IEEE MAC address lookup
 
@@ -54,6 +55,7 @@ The answer preserves the Node endpoint's response fields, longest-assignment mat
 MaxMind data is stored in the existing private R2 bucket `myip-datasets` under the same object keys used by the Worker:
 
 - `GeoLite2-City.mmdb`
+- `GeoLite2-Country.mmdb`
 - `GeoLite2-ASN.mmdb`
 
 ### City source
@@ -65,6 +67,12 @@ The City database is downloaded from the `wp-statistics/GeoLite2-City` GitHub re
 The updater downloads the repository's `GeoLite2-City.mmdb.gz`, decompresses it on a GitHub-hosted runner, validates the MaxMind database type and build epoch, and uploads the uncompressed `.mmdb` to R2. It does not download or decompress the 25+ MB archive inside the Worker.
 
 The upstream repository updates on Tuesday and Friday at 06:00 UTC. This project checks it at 08:00 UTC on those days. The workflow is also manually runnable from GitHub Actions.
+
+### Country source
+
+The standalone Country database is downloaded from MaxMind's official `GeoLite2-Country` endpoint using the same `MAXMIND_LICENSE_KEY` secret. It is independently checked with a `HEAD` request and its `Last-Modified` header; if there is no newer build than the R2 object's recorded build epoch, no archive is downloaded. New archives are extracted on the GitHub runner, validated as `GeoLite2-Country`, SHA-256 checked, and uploaded as `GeoLite2-Country.mmdb` only when the content changes.
+
+The Worker uses this database only as a fallback when a City record has no country. The Country reader is loaded lazily, not at every normal lookup.
 
 ### ASN source
 
@@ -93,13 +101,13 @@ Required repository secret:
 
 - `MAXMIND_LICENSE_KEY` — used only by the GitHub Actions updater to check and download the official GeoLite2-ASN database. Do not add the key to the Worker runtime.
 
-The updater runs on GitHub-hosted runners, so gzip decompression and database validation do not consume Worker CPU time. It writes only the validated database objects to R2. Existing Worker readers keep serving their cached database for up to one hour, then load the newly uploaded object on the next lookup. R2 object metadata records the source commit, MaxMind build epoch, and SHA-256; `/api/_worker/health` exposes this metadata under `datasets.maxmind.city` and `datasets.maxmind.asn`.
+The updater runs on GitHub-hosted runners, so gzip decompression and database validation do not consume Worker CPU time. It writes only the validated database objects to R2. Existing Worker readers keep serving their cached database for up to one hour, then load the newly uploaded object on the next lookup. R2 object metadata records the source commit (City), MaxMind build epoch, and SHA-256; `/api/_worker/health` exposes this metadata under `datasets.maxmind.city`, `datasets.maxmind.country`, and `datasets.maxmind.asn`. The `countryFallbackReady` flag indicates whether the optional Country object is present.
 
 ### R2 free-tier impact
 
-This uses the existing `myip-datasets` bucket and overwrites the existing City and ASN object keys; it does not create dated database copies. R2 Standard currently includes 10 GB-month of storage, 1 million Class A operations and 10 million Class B operations per month, with no egress charge. The free allocation does not apply to Infrequent Access storage.
+This uses the existing `myip-datasets` bucket and overwrites the existing City, Country, and ASN object keys; it does not create dated database copies. The additional Country database consumes only its own MMDB file size in storage. R2 Standard currently includes 10 GB-month of storage, 1 million Class A operations and 10 million Class B operations per month, with no egress charge. The free allocation does not apply to Infrequent Access storage.
 
-The updater performs a small number of metadata checks (S3 `HeadObject`, Class B). It uploads with `PutObject` (Class A) only when a validated database changes. It does not list the bucket or copy objects, and it does not write an archive to R2. City's source-commit check also skips its download when the upstream repository has not changed. Keep this bucket on Standard storage and avoid storing unrelated large backups in it; R2's 10 GB free storage allowance is shared at the account level across buckets. The script cannot see usage in your other buckets, so confirm total account storage in the R2 Dashboard.
+The updater performs a small number of metadata checks (S3 `HeadObject`, Class B) for three datasets. It uploads with `PutObject` (Class A) only when a validated database changes. It does not list the bucket or copy objects, and it does not write an archive to R2. City's source-commit check also skips its download when the upstream repository has not changed. Keep this bucket on Standard storage and avoid storing unrelated large backups in it; R2's 10 GB free storage allowance is shared at the account level across buckets. The script cannot see usage in your other buckets, so confirm total account storage in the R2 Dashboard.
 
 ### License and attribution
 
@@ -107,7 +115,7 @@ The `wp-statistics/GeoLite2-City` repository identifies the included data as Max
 
 ## Bulk IP Lookup
 
-Bulk IP Lookup uses the same R2-backed MaxMind City and ASN databases. Each request accepts up to 40 IPs; the frontend splits larger runs into sequential requests. The 40-IP limit is a request-size guard, not a provider API quota. Bulk lookups do not consume IP2Location.io queries.
+Bulk IP Lookup uses the same R2-backed MaxMind City and ASN databases, with the optional Country database as a fallback when a City record has no country. Each request accepts up to 40 IPs; the frontend splits larger runs into sequential requests. The 40-IP limit is a request-size guard, not a provider API quota. Bulk lookups do not consume IP2Location.io queries.
 
 ## Workers Builds runtime credential bridge
 
