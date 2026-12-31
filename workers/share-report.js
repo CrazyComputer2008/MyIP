@@ -2,9 +2,9 @@ import { fetchUpstream } from "../common/fetch-with-timeout.js";
 import { validateReport, REPORT_TTL_DAYS, REPORT_MAX_BYTES } from "../common/report-schema.js";
 
 const kvConfig = () => {
-  const apiKey = process.env.CLOUDFLARE_API_KEY || process.env.CLOUDFLARE_API;
-  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
-  const namespaceId = process.env.CLOUDFLARE_KV_NAMESPACE_ID;
+  const apiKey = String(process.env.CLOUDFLARE_API_KEY || process.env.CLOUDFLARE_API || "").trim();
+  const accountId = String(process.env.CLOUDFLARE_ACCOUNT_ID || "").trim();
+  const namespaceId = String(process.env.CLOUDFLARE_KV_NAMESPACE_ID || "").trim();
   if (!apiKey || !accountId || !namespaceId) return null;
   return { apiKey, accountId, namespaceId };
 };
@@ -12,7 +12,7 @@ const kvConfig = () => {
 export const isReportSharingConfigured = () => kvConfig() !== null;
 
 export const normalizeReportTtlDays = (ttlDays) =>
-  REPORT_TTL_DAYS.includes(ttlDays) ? ttlDays : REPORT_TTL_DAYS[0];
+  REPORT_TTL_DAYS.includes(Number(ttlDays)) ? Number(ttlDays) : REPORT_TTL_DAYS[0];
 
 const reportId = () => {
   const bytes = new Uint8Array(16);
