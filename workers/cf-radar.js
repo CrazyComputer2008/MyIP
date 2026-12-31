@@ -10,7 +10,7 @@ const HIJACK_MIN_CONFIDENCE = 12;
 const HIJACK_MIN_PEERS = 10;
 const HIJACK_LIMIT = 5;
 
-const radarKey = () => process.env.CLOUDFLARE_API_KEY || process.env.CLOUDFLARE_API;
+const radarKey = () => String(process.env.CLOUDFLARE_API_KEY || process.env.CLOUDFLARE_API || "").trim() || null;
 
 export const hasRadarApiKey = () => Boolean(radarKey());
 
