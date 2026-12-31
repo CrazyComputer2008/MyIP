@@ -3,7 +3,7 @@ import { parseCidr, formatIPv4 } from "../common/ip-math.js";
 import { getMaxMindReaders } from "./maxmind-r2.js";
 
 const RADAR_TIMEOUT_MS = 12000;
-const OUTAGE_TIMEOUT_MS = 25000;
+const OUTAGE_TIMEOUT_MS = 25000;\nconst RADAR_CACHE_HOST = "https://ip.qfj-homelab.net";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_EVENTS = 30;
 const HIJACK_MIN_CONFIDENCE = 12;
@@ -327,6 +327,44 @@ export const fetchOutages = async () => {
   return { events, incomplete: successful.length < requests.length };
 };
 
+const cacheKeyForRadar = (view, query) => {
+  const url = new URL("/_worker-cache/radar", RADAR_CACHE_HOST);
+  url.searchParams.set("view", view);
+  if (view === "asn" || view === "bgp-prefixes") url.searchParams.set("asn", String(query.asn));
+  if (view === "country-traffic") {
+    url.searchParams.set("country", String(query.country).toUpperCase());
+    url.searchParams.set("human", query.human === "1" ? "1" : "0");
+  }
+  return new Request(url.toString(), { method: "GET" });
+};
+
+const readRadarCache = async (view, query) => {
+  try {
+    const cache = globalThis.caches?.default;
+    if (!cache) return null;
+    const response = await cache.match(cacheKeyForRadar(view, query));
+    return response ? await response.json() : null;
+  } catch {
+    return null;
+  }
+};
+
+const writeRadarCache = async (view, query, payload, ttl) => {
+  if (!ttl) return;
+  try {
+    const cache = globalThis.caches?.default;
+    if (!cache) return;
+    await cache.put(cacheKeyForRadar(view, query), new Response(JSON.stringify(payload), {
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=" + ttl
+      }
+    }));
+  } catch {
+    // The Worker response must still succeed when Cache API writes fail.
+  }
+};
+
 export const radarViewTtl = (view) => ({
   asn: 7 * 24 * 60 * 60,
   "bgp-prefixes": 7 * 24 * 60 * 60,
@@ -339,31 +377,40 @@ export default async (req, res) => {
   if (!hasRadarApiKey()) return res.status(503).json({ error: "CLOUDFLARE_API_KEY_MISSING" });
 
   const view = req.query.view;
+  const query = req.query;
+  const ttl = radarViewTtl(view);
   try {
+    const cached = await readRadarCache(view, query);
+    if (cached) {
+      res.setHeader("Cache-Control", "public, max-age=" + ttl);
+      return res.json(cached);
+    }
+
+    let payload;
+    let cacheable = true;
     if (view === "asn") {
-      const summary = await fetchAsnSummary(req.query.asn);
-      const ttl = radarViewTtl(view);
-      res.setHeader("Cache-Control", summary.failedSegments.length ? "no-store" : "public, max-age=" + ttl);
-      return res.json(summary.summary);
-    }
-    if (view === "bgp-prefixes") {
-      const result = await fetchBgpPrefixes(req.query.asn);
-      res.setHeader("Cache-Control", result.complete ? "public, max-age=" + radarViewTtl(view) : "no-store");
-      return res.json(result.body);
-    }
-    if (view === "country-traffic") {
-      const country = String(req.query.country || "").toUpperCase();
-      const human = req.query.human === "1";
-      const result = await fetchCountryTraffic(country, human);
-      res.setHeader("Cache-Control", "public, max-age=" + radarViewTtl(view));
-      return res.json(result);
-    }
-    if (view === "outages") {
+      const summary = await fetchAsnSummary(query.asn);
+      payload = summary.summary;
+      cacheable = summary.failedSegments.length === 0;
+    } else if (view === "bgp-prefixes") {
+      const result = await fetchBgpPrefixes(query.asn);
+      payload = result.body;
+      cacheable = result.complete;
+    } else if (view === "country-traffic") {
+      const country = String(query.country || "").toUpperCase();
+      payload = await fetchCountryTraffic(country, query.human === "1");
+    } else if (view === "outages") {
       const result = await fetchOutages();
-      res.setHeader("Cache-Control", result.incomplete ? "no-store" : "public, max-age=" + radarViewTtl(view));
-      return res.json({ events: result.events });
+      payload = { events: result.events };
+      cacheable = !result.incomplete;
+    } else {
+      return res.status(400).json({ error: "Invalid Radar view" });
     }
-    return res.status(400).json({ error: "Invalid Radar view" });
+
+    if (cacheable) await writeRadarCache(view, query, payload, ttl);
+    const responseTtl = cacheable ? ttl : 0;
+    res.setHeader("Cache-Control", responseTtl ? "public, max-age=" + responseTtl : "no-store");
+    return res.json(payload);
   } catch (error) {
     console.error("Cloudflare Radar Worker request failed:", error);
     return res.status(502).json({ error: "CLOUDFLARE_RADAR_UNAVAILABLE" });
