@@ -21,9 +21,8 @@ app.use(express.json({ limit: "500kb" }));
 
 // Use JSON logging in Workers. Pino's pretty transport is intended for
 // long-running Node.js processes and is not used in this runtime.
-setUpstreamUserAgent(
-  \`MyIP/8.4.0/\${(process.env.VITE_SITE_URL || "https://ip.qfj-homelab.net").replace(/\\/+$/, "")}\`
-);
+const siteUrl = (process.env.VITE_SITE_URL || "https://ip.qfj-homelab.net").replace(/\/+$/, "");
+setUpstreamUserAgent("MyIP/8.4.0/" + siteUrl);
 
 const allowedRefererHosts = new Set(
   (process.env.ALLOWED_DOMAINS || "")
@@ -58,11 +57,11 @@ const sameSiteReferer = (req, res, next) => {
   next();
 };
 
-const publicCache = (seconds) => (req, res, next) => {
+const publicCache = (seconds) => (_req, res, next) => {
   const originalJson = res.json.bind(res);
   res.json = (body) => {
     if (res.statusCode < 400) {
-      res.setHeader("Cache-Control", \`public, max-age=\${seconds}\`);
+      res.setHeader("Cache-Control", "public, max-age=" + seconds);
     }
     return originalJson(body);
   };
@@ -108,8 +107,8 @@ const requireDomain = (req, res, next) => {
   next();
 };
 
-// Common API headers and referer gate. The health endpoint is intentionally
-// available without a Referer so deployments can be checked by monitoring.
+// Common API headers and referer gate. Health remains available without a
+// Referer so deployments can be checked by monitoring.
 app.use("/api", noStore);
 app.get("/api/_worker/health", (_req, res) => {
   res.json({
@@ -133,9 +132,9 @@ app.get("/api/_worker/health", (_req, res) => {
 
 app.use("/api", sameSiteReferer);
 
-// Feature flags must reflect only the routes available in this Worker build.
-// MaxMind and the account/report features remain disabled until their data and
-// storage adapters have been migrated.
+// Feature flags reflect only routes available in this Worker build.
+// MaxMind and account/report features remain disabled until their adapters
+// and data stores have been migrated.
 app.get("/api/configs", publicCache(60 * 60), (_req, res) => {
   res.json({
     map: false,
@@ -151,8 +150,8 @@ app.get("/api/configs", publicCache(60 * 60), (_req, res) => {
   });
 });
 
-// IP geolocation providers. The key-free IP-API source works without a
-// secret; the other providers are enabled by /api/configs only when keyed.
+// IP geolocation providers. Key-free IP-API works without a secret;
+// other keyed providers are enabled by /api/configs when configured.
 app.get("/api/iplocate", requirePublicIP, publicCache(DAY), ipLocateHandler);
 app.get("/api/ipapicom", requirePublicIP, publicCache(DAY), ipApiComHandler);
 app.get("/api/bigdatacloud", requirePublicIP, publicCache(DAY), bigDataCloudHandler);
@@ -165,7 +164,7 @@ app.get("/api/globalping-probes", publicCache(7 * DAY), globalpingProbesHandler)
 app.get("/api/ooni-blocking", requireDomain, publicCache(DAY), ooniBlockingHandler);
 
 // Explicitly report local-dataset APIs as unavailable until R2/MMDB support
-// is added. Do not silently return fake or incomplete GeoIP data.
+// is added. Do not return fabricated or incomplete GeoIP data.
 app.get("/api/maxmind", (_req, res) => {
   res.status(503).json({
     error: "DATASET_NOT_MIGRATED",
