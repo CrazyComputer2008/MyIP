@@ -204,7 +204,7 @@ async function main() {
     await uploadText(statusPath, STATUS_OBJECT, {
       source: "standards-oui.ieee.org",
       lastchecked: checkedAt,
-      updatedregistries: updated.join(","),
+      updatedregistries: updated.join(";"),
       registrycount: String(entries.length),
       totalassignments: String(blocks.size),
     }, "application/json; charset=utf-8");
