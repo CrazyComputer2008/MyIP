@@ -126,6 +126,17 @@ export function getMaxMindBuild(readers) {
     : null;
 }
 
+export async function getMaxMindCountryRecord(readers, ip) {
+  if (!readers?.countryObject) return null;
+  try {
+    const countryReader = await getCountryReader(readers);
+    return countryReader?.get(ip) || null;
+  } catch (error) {
+    console.warn("MyIP optional MaxMind Country fallback unavailable:", error.message);
+    return null;
+  }
+}
+
 export function formatMaxMindResult(ip, lang, cityRecord, asnRecord, countryRecord = null) {
   const city = cityRecord || {};
   const asn = asnRecord || {};
@@ -151,18 +162,11 @@ export async function lookupMaxMindR2(ip, lang) {
   const readers = await getMaxMindReaders();
   const normalizedLang = normalizeMaxMindLang(lang);
   const cityRecord = readers.city.get(ip);
-  let countryRecord = null;
-
   // GeoLite2-City already contains country data for normal records. Consult
   // the standalone Country edition only when the City record has no country.
-  if (!cityRecord?.country && readers.countryObject) {
-    try {
-      const countryReader = await getCountryReader(readers);
-      countryRecord = countryReader?.get(ip) || null;
-    } catch (error) {
-      console.warn("MyIP optional MaxMind Country fallback unavailable:", error.message);
-    }
-  }
+  const countryRecord = cityRecord?.country
+    ? null
+    : await getMaxMindCountryRecord(readers, ip);
 
   return formatMaxMindResult(
     ip,
