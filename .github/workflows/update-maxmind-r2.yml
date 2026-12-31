@@ -2,8 +2,8 @@ name: Update IP datasets in Cloudflare R2
 
 on:
   schedule:
-    # Check daily: MaxMind GeoLite ASN is updated daily, while City/Country
-    # data are checked on their upstream Tuesday/Friday release cadence.
+    # Check daily: MaxMind ASN is published daily; City/Country follow
+    # Tuesday/Friday releases; IEEE OUI registries are checked daily.
     # 08:00 UTC is after the wp-statistics City mirror's 06:00 UTC update.
     - cron: "0 8 * * *"
   workflow_dispatch:
@@ -22,14 +22,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout the deployed Worker branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: cloudflare
           path: app
           fetch-depth: 1
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "26"
 
