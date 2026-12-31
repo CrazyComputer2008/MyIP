@@ -2,9 +2,10 @@ name: Update MaxMind databases in Cloudflare R2
 
 on:
   schedule:
-    # wp-statistics updates GeoLite2-City every Tuesday and Friday at 06:00 UTC.
-    # Run two hours later so its GitHub commit is available.
-    - cron: "0 8 * * 2,5"
+    # Check daily: MaxMind GeoLite ASN is updated daily, while City/Country
+    # data are checked on their upstream Tuesday/Friday release cadence.
+    # 08:00 UTC is after the wp-statistics City mirror's 06:00 UTC update.
+    - cron: "0 8 * * *"
   workflow_dispatch:
 
 permissions:
