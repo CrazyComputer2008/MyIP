@@ -202,7 +202,7 @@ const {
     run, resume, removeRow, clearRows, toggleStar, setNote,
 } = useBulkLookup();
 
-const SOURCE_NAMES = { ip2locationio: 'IP2Location.io' };
+const SOURCE_NAMES = { maxmind: 'MaxMind GeoLite2' };
 
 const countryName = (code) => getCountryName(code, lang.value);
 // Search matches a country by its UI-language name and its English one.
