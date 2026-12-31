@@ -13,7 +13,7 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -254,10 +254,7 @@ async function updateAsn(tempDir) {
   console.log("Downloading the ASN database from MaxMind.");
   await downloadToFile(url, archivePath);
 
-  const mkdirResult = spawnSync("mkdir", ["-p", extractedDir], { encoding: "utf8" });
-  if (mkdirResult.status !== 0) {
-    throw new Error("Could not create temporary ASN extraction directory");
-  }
+  await mkdir(extractedDir, { recursive: true });
   const tarResult = spawnSync("tar", ["-xzf", archivePath, "-C", extractedDir], {
     encoding: "utf8",
     maxBuffer: 2 * 1024 * 1024,
@@ -269,8 +266,7 @@ async function updateAsn(tempDir) {
 
   const extracted = await findFile(extractedDir, ASN_FILE);
   if (!extracted) throw new Error("GeoLite2-ASN.mmdb was not present in the MaxMind archive");
-  const copy = await import("node:fs/promises");
-  await copy.copyFile(extracted, databasePath);
+  await copyFile(extracted, databasePath);
 
   const validated = await validateDatabase(databasePath, "GeoLite2-ASN");
   const previous = readR2Metadata(ASN_FILE);
