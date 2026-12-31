@@ -20,6 +20,7 @@ export const IP_DATABASES = [
   { id: 3, slug: 'ipapicom', text: 'IP-API.com', url: '/api/ipapicom?ip={{ip}}&lang={{lang}}', enabled: true, extended: true, attribution: { url: 'https://ip-api.com/' } },
   { id: 4, slug: 'bigdatacloud', text: 'BigDataCloud', url: '/api/bigdatacloud?ip={{ip}}&lang={{lang}}', enabled: true, configKey: 'bigdatacloud', extended: true, attribution: { url: 'https://www.bigdatacloud.com/' } },
   { id: 5, slug: 'iplocate', text: 'IPLocate.io', url: '/api/iplocate?ip={{ip}}', enabled: true, configKey: 'iplocate', extended: true, attribution: { url: 'https://www.iplocate.io/' } },
+  { id: 6, slug: 'maxmind', text: 'MaxMind', url: '/api/maxmind?ip={{ip}}&lang={{lang}}', enabled: true, configKey: 'maxmind', attribution: { url: 'https://www.maxmind.com/' } },
 ];
 
 /**
