@@ -4,41 +4,33 @@ Production branch: `cloudflare`
 Worker: `myip`
 Production domain: `ip.qfj-homelab.net`
 
-## R2 dataset storage
+## Bulk IP Lookup provider
 
-The Worker reads MaxMind databases from a private R2 bucket. The Wrangler binding is:
+Bulk IP Lookup uses IP2Location.io's hosted IP Geolocation API. It does not download or store MaxMind or other geolocation database files, and it does not require an R2 bucket.
 
-- Binding: `MYIP_DATASETS`
-- Bucket: `myip-datasets`
+Create a free IP2Location.io account and obtain an API key:
+https://www.ip2location.io/sign-up
 
-Create the bucket in Cloudflare Dashboard under **R2 Object Storage**, with the exact name `myip-datasets`. Keep the bucket private; do not enable public access.
+The IP2Location.io Free plan currently includes 50,000 IP Geolocation API queries per month, basic geolocation fields, daily database updates, and requires attribution. Each IP queried by Bulk IP Lookup consumes one API query. The app displays a provider attribution link beside the Bulk Lookup source note.
 
-Upload the two uncompressed MaxMind database files to the bucket root, using these exact object names:
+Add the following as a Secret under **Workers & Pages → myip → Settings → Variables and Secrets**:
 
-- `GeoLite2-City.mmdb`
-- `GeoLite2-ASN.mmdb`
+- `IP2LOCATION_API_KEY`
 
-The files must be the actual binary `.mmdb` files, not the downloaded `.tar.gz` archives. Obtain GeoLite2 files through a free MaxMind account: https://www.maxmind.com/en/geolite2/signup. In the account portal, download the binary MMDB versions of GeoLite2 City and GeoLite2 ASN, then extract the `.mmdb` files before uploading. Review the current GeoLite EULA and attribution requirements before publishing results.
+Do not add the key as a plain-text variable, commit it to Git, or share it in chat. The same key also enables the individual IP2Location.io source in the MyIP IP lookup panel.
 
-MaxMind says GeoLite users must keep their data up-to-date and delete databases within 30 days of a new release. This first R2 version uses manual uploads; a scheduled authenticated updater is a separate follow-up task. Do not leave the same database version in place indefinitely.
+The Worker queries up to 40 IPs per request, with five concurrent upstream calls. The frontend automatically splits larger runs into sequential 40-IP requests. This stays below the Cloudflare Workers Free plan's 50 subrequest limit and six simultaneous outgoing connection limit. A bulk run of 2,000 new IPs therefore consumes 2,000 IP2Location.io queries.
 
-The Worker caches parsed readers in each isolate for up to one hour. Replacing either R2 object therefore takes effect within at most one hour in an active isolate, without a code redeployment.
+## Other provider settings
 
-After deployment, `/api/_worker/health` reports `maxmindR2.configured`, `maxmindR2.ready`, and the presence and byte size of each object. This check uses R2 object metadata only; the first MaxMind lookup additionally validates that both MMDB files can be parsed.
+Add any additional provider keys you use as Secrets:
 
-## Runtime secrets
-
-Add provider credentials in **Workers & Pages → myip → Settings → Variables and Secrets**:
-
-**Secrets**
 - `IPLOCATE_IO_API_KEY`
 - `BIGDATACLOUD_API_KEY`
 - `IPAPIIS_API_KEY`
-- `IP2LOCATION_API_KEY`
 - `IPCHECKING_API_KEY`
 
-**Plain-text variable**
-- `IPCHECKING_API_ENDPOINT` — the base URL supplied by your IPCheck.ing account.
+Add `IPCHECKING_API_ENDPOINT` as a plain-text variable containing the base URL supplied by your IPCheck.ing account.
 
 Never commit secret values to Git or expose them in the frontend.
 
@@ -52,8 +44,7 @@ Migrated to Workers:
 - `/api/bigdatacloud`
 - `/api/ipapiis`
 - `/api/ip2locationio`
-- `/api/maxmind` (requires both R2 objects)
-- `/api/bulk-lookup` (requires both R2 objects)
+- `/api/bulk-lookup` (IP2Location.io hosted API; requires `IP2LOCATION_API_KEY`)
 - `/api/whois` (RDAP over HTTPS; raw WHOIS TCP port 43 fallback is unavailable in Workers)
 - `/api/dnsresolver` (DoH JSON providers only; UDP resolver queries are unavailable in Workers)
 - `/api/ipchecking` (requires IPCheck.ing API key and endpoint)
@@ -63,4 +54,4 @@ Migrated to Workers:
 - `/api/ooni-blocking`
 - `/api/_worker/health`
 
-Other APIs remain explicitly unavailable until migrated. The health endpoint confirms Worker availability; it does not verify the contents of R2 or upstream provider credentials.
+Other APIs remain explicitly unavailable until migrated. Health reports whether the IP2Location.io key is configured; it does not consume an API query or verify the key's quota.
