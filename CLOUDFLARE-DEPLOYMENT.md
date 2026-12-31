@@ -44,13 +44,17 @@ The Worker lazily loads City and ASN readers and caches them per isolate for up 
 
 ## IEEE MAC address lookup
 
-The Worker serves `GET /api/macchecker?mac=` using the same five IEEE registries as the Node deployment: MA-L, MA-M, MA-S, IAB and CID. The Worker implementation stores the CSV snapshots in the existing private `MYIP_DATASETS` R2 bucket, alongside (not replacing) the two MaxMind database objects.
+The Worker serves `GET /api/macchecker?mac=` using the five IEEE registries MA-L, MA-M, MA-S, IAB and CID. The five CSV snapshots are stored in the existing private `MYIP_DATASETS` R2 bucket alongside the MaxMind databases.
 
-On the first MAC lookup, the Worker downloads the five official CSV files from `standards-oui.ieee.org`, validates their headers, assignment formats and minimum row counts, then stores them in R2. The parsed registry is cached in the Worker isolate for six hours; R2 snapshots are refreshed after 24 hours. If IEEE is temporarily unavailable, the last complete validated R2 snapshot continues to serve. No separate API key or additional R2 bucket is required.
+**The request path is read-only.** A MAC lookup reads the five existing R2 CSV objects and caches the parsed registry in the Worker isolate for six hours. It does not call `standards-oui.ieee.org`, does not refresh stale files, and does not write to R2. If an R2 snapshot is missing or invalid, the endpoint returns a database-unavailable response; it does not try a live download during the user's request.
 
-The answer preserves the Node endpoint's response fields, longest-assignment matching, country extraction, multicast/local/randomized-address flags, and `found: false` behavior for unassigned addresses. The health endpoint reports the number of IEEE registry files present under `datasets.oui`.
+The GitHub Actions workflow `Update IP datasets in Cloudflare R2` checks the five official CSV files from `standards-oui.ieee.org` once per day at 08:00 UTC. It downloads all five files on the GitHub-hosted runner, validates every header, assignment width, trailing newline and minimum row count, and builds the combined registry before it modifies R2. Each file is compared by SHA-256 with its R2 object's custom metadata; unchanged CSVs are not uploaded. Changed files overwrite their existing root object keys, so old daily copies do not accumulate. After a successful check the Action writes the small `oui-registry-status.json` marker, which records the check time and which registries changed.
 
-## Automatic MaxMind database updates
+The health endpoint reports `datasets.oui.files`, `datasets.oui.checkedAt`, and `datasets.oui.changedRegistries`. Existing Worker isolates may continue using their in-memory snapshot for up to six hours after an update; new or expired isolates read the latest R2 files. If IEEE is temporarily unavailable or validation fails, the Action fails and the previous R2 snapshot remains available. No separate API key or additional R2 bucket is required. The first population of the five R2 files must be done by manually running the GitHub Actions workflow once.
+
+The endpoint preserves the Node implementation's response fields, longest-prefix matching, country extraction, multicast/local/randomized-address flags, and `found: false` behavior for unassigned addresses.
+
+## Automatic IP dataset updates (MaxMind + IEEE MAC)
 
 MaxMind data is stored in the existing private R2 bucket `myip-datasets` under the same object keys used by the Worker:
 
@@ -107,7 +111,7 @@ The updater runs on GitHub-hosted runners, so gzip decompression and database va
 
 This uses the existing `myip-datasets` bucket and overwrites the existing City, Country, and ASN object keys; it does not create dated database copies. The additional Country database consumes only its own MMDB file size in storage. R2 Standard currently includes 10 GB-month of storage, 1 million Class A operations and 10 million Class B operations per month, with no egress charge. The free allocation does not apply to Infrequent Access storage.
 
-The updater performs three small R2 metadata checks (S3 `HeadObject`, Class B) per daily run. It uploads with `PutObject` (Class A) only when a validated database changes. These checks amount to roughly 90 Class B operations per 30-day month, excluding normal application health/configuration checks. It does not list the bucket or copy objects, and it does not write an archive to R2. City's source-commit check also skips its download when the upstream repository has not changed. Keep this bucket on Standard storage and avoid storing unrelated large backups in it; R2's 10 GB free storage allowance is shared at the account level across buckets. The script cannot see usage in your other buckets, so confirm total account storage in the R2 Dashboard.
+The daily updater performs three MaxMind and five IEEE R2 metadata checks (S3 `HeadObject`, Class B) per run, or about 240 Class B operations per 30-day month. It uploads the three MaxMind database files and five IEEE CSV files with `PutObject` (Class A) only when validated data changes. The tiny `oui-registry-status.json` marker is written once per successful daily IEEE check (about 30 Class A writes/month). These counts are negligible compared with the monthly free allowances, excluding normal application health/configuration checks. It does not list the bucket or copy objects, and it does not write an archive to R2. City's source-commit check also skips its download when the upstream repository has not changed. Keep this bucket on Standard storage and avoid storing unrelated large backups in it; R2's 10 GB free storage allowance is shared at the account level across buckets. The script cannot see usage in your other buckets, so confirm total account storage in the R2 Dashboard.
 
 ### License and attribution
 
