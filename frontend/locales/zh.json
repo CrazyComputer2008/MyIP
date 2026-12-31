@@ -1167,10 +1167,7 @@
     "PersonaCheck": "把网站看到的你，和你想扮成的本地人做对照",
     "IpBlocklist": "查看 IP 是否出现在垃圾邮件、滥用、代理或 VPN 黑名单上",
     "CyberAtlas": "看看你是 16 个赛博人格中的哪一个",
-    "RpkiCheck": "检查 IP 所属 BGP 前缀及起源 ASN 的 RPKI 授权状态",
-    "DomainSecurity": "检查 DNS 记录、DNSSEC 和邮件身份验证配置",
-    "IPv6Diagnostics": "从当前浏览器检测 IPv4 与 IPv6 连通性",
-    "TorExitCheck": "检查公网 IPv4 是否属于 Tor 出口中继"
+    "RpkiCheck": "检查 IP 所属 BGP 前缀及起源 ASN 的 RPKI 授权状态"
   },
   "macchecker": {
     "Title": "MAC 地址查询",
@@ -2547,112 +2544,5 @@
   },
   "cyberatlas": {
     "Title": "赛博人格图鉴"
-  },
-  "rpkiCheck": {
-    "Title": "RPKI 路由起源检查",
-    "Note": "输入公网 IP，查询其所属的 BGP 前缀和起源 ASN，并通过路由起源授权（ROA）验证该 ASN 是否有权宣告此路由。数据来自 RIPEstat。",
-    "InputLabel": "公网 IP 地址",
-    "Placeholder": "例如 1.1.1.1",
-    "Lookup": "检查 RPKI",
-    "QueryIP": "查询 IP",
-    "Source": "RIPEstat 数据来源",
-    "Prefix": "观测到的 BGP 前缀",
-    "NotRouted": "RIPEstat 未找到覆盖此地址的已宣告 BGP 路由。",
-    "InvalidIP": "请输入有效的全球可路由 IPv4 或 IPv6 地址。",
-    "FetchError": "暂时无法完成 RPKI 检查，请稍后重试。",
-    "Disclaimer": "RPKI 状态表示当前观测到的路由起源是否获得已发布 ROA 授权，并不代表对网络安全性或可达性的全面评估。",
-    "ROAs": "匹配的路由起源授权（ROA）",
-    "NoROA": "未找到适用于此起源 ASN 的 ROA。",
-    "Truncated": "当前显示 {shown} / {total} 个观测到的起源 ASN。",
-    "status": {
-      "valid": "有效",
-      "invalid_asn": "起源 ASN 无效",
-      "invalid_length": "前缀长度无效",
-      "unknown": "未知（没有覆盖的 ROA）",
-      "unavailable": "暂时无法验证"
-    }
-  },
-  "domainSecurity": {
-    "Title": "域名安全体检",
-    "Note": "检查域名常见 DNS 与邮件安全记录。查询通过 Cloudflare 公共 DNS over HTTPS 完成，无需 API Key。",
-    "DomainLabel": "域名",
-    "DomainPlaceholder": "example.com",
-    "DkimSelectorLabel": "DKIM Selector（可选）",
-    "DkimSelectorPlaceholder": "例如 google、selector1",
-    "DkimSelectorHint": "DKIM Selector 由邮件服务商指定。填写已知 Selector 才能检查对应 TXT 记录；留空则跳过 DKIM。",
-    "Lookup": "检查域名",
-    "InvalidDomain": "请输入有效的域名。",
-    "InvalidSelector": "DKIM Selector 格式不正确，只能包含字母、数字、下划线和连字符。",
-    "FetchError": "暂时无法完成域名检查，请稍后重试。",
-    "Source": "DNS 数据来源",
-    "DnsTitle": "DNS 记录",
-    "DnsNote": "A / AAAA 显示地址记录；NS、MX 和 CAA 分别显示权威 DNS、邮件路由和证书签发限制。",
-    "MailTitle": "DNS 与邮件安全",
-    "MailNote": "记录缺失不一定意味着存在漏洞，是否需要配置取决于域名的实际用途。",
-    "NoRecords": "没有返回记录",
-    "RecordCount": "{count} 条记录",
-    "Disclaimer": "这是一项 DNS 配置检查，不是完整的渗透测试。它检查公开发布的 DNS 记录，不会验证邮件服务器内容或证书机构是否实际签发证书。",
-    "DmarcPolicy": "DMARC 策略：{policy}",
-    "DkimSelectorUsed": "已检查 Selector：{selector}",
-    "DkimSelectorNeeded": "在上方填写 DKIM Selector 后，才能检查服务商对应的记录。",
-    "records": {
-      "A": "IPv4 地址（A）",
-      "AAAA": "IPv6 地址（AAAA）",
-      "NS": "权威名称服务器（NS）",
-      "MX": "邮件交换服务器（MX）",
-      "CAA": "证书颁发机构限制（CAA）"
-    },
-    "mail": {
-      "spf": "SPF 发件人策略",
-      "dmarc": "DMARC 邮件防伪策略",
-      "dkim": "DKIM 邮件签名",
-      "mtaSts": "MTA-STS 邮件传输安全",
-      "tlsRpt": "TLS-RPT 邮件 TLS 报告"
-    },
-    "status": {
-      "validated": "DNSSEC 验证通过",
-      "unsigned": "未发现 DNSKEY 记录",
-      "unvalidated": "未能确认 DNSSEC",
-      "validation_error": "DNSSEC 验证错误",
-      "unavailable": "暂时无法检查",
-      "present": "已配置",
-      "missing": "未配置",
-      "multiple": "发现多条记录",
-      "notChecked": "未检查"
-    }
-  },
-  "ipv6diag": {
-    "Title": "IPv4 / IPv6 连通性",
-    "Note": "测试直接从当前浏览器发起，而不是从 MyIP 服务器发起。分别使用仅支持 IPv4 和仅支持 IPv6 的测试地址，判断当前设备可用的网络路径。",
-    "Run": "开始连通性测试",
-    "CheckedAt": "检测时间：{time}",
-    "IPv4": "IPv4 连通性",
-    "IPv6": "IPv6 连通性",
-    "Latency": "响应时间：{ms} ms",
-    "UnavailableDetail": "请求失败或超时。可能是当前网络无法使用该协议，也可能是浏览器扩展、防火墙或测试服务临时异常。",
-    "FetchError": "无法启动检测。",
-    "Disclaimer": "结果反映当前浏览器的网络路径。IPv6 测试失败不能单独证明本地网络完全不支持 IPv6。测试服务：",
-    "Source": "ipify",
-    "status": {
-      "available": "可用",
-      "notDetected": "未检测到"
-    }
-  },
-  "torCheck": {
-    "Title": "Tor 出口节点检查",
-    "Note": "使用 Tor Project 的 DNS 出口名单（TorDNSEL）检查公网 IPv4 地址。查询经由公共 DNS over HTTPS 完成，无需 API Key。",
-    "InputLabel": "公网 IPv4 地址",
-    "Lookup": "检查 Tor 出口名单",
-    "QueryIP": "查询 IP",
-    "InvalidIP": "请输入全球可路由的 IPv4 地址。此 TorDNSEL 查询不支持 IPv6。",
-    "FetchError": "暂时无法查询 Tor 出口名单，请稍后重试。",
-    "Fingerprints": "中继指纹",
-    "CheckedAt": "检查时间：{time}",
-    "Source": "Tor Project 数据来源",
-    "Disclaimer": "命中表示该地址曾被观测为 Tor 出口中继。未命中只表示查询时不在名单中，不能据此排除 VPN、桥接节点或其他代理服务。",
-    "status": {
-      "listed": "已列入 Tor 出口名单",
-      "not_listed": "未列入 Tor 出口名单"
-    }
   }
 }
