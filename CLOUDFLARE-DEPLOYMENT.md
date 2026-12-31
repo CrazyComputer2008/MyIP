@@ -66,7 +66,7 @@ The City database is downloaded from the `wp-statistics/GeoLite2-City` GitHub re
 
 The updater downloads the repository's `GeoLite2-City.mmdb.gz`, decompresses it on a GitHub-hosted runner, validates the MaxMind database type and build epoch, and uploads the uncompressed `.mmdb` to R2. It does not download or decompress the 25+ MB archive inside the Worker.
 
-The upstream repository updates on Tuesday and Friday at 06:00 UTC. This project checks it at 08:00 UTC on those days. The workflow is also manually runnable from GitHub Actions.
+The upstream City mirror updates on Tuesday and Friday at 06:00 UTC. The workflow checks daily at 08:00 UTC, so it detects both City mirror releases without waiting for the next scheduled weekday. The workflow is also manually runnable from GitHub Actions.
 
 ### Country source
 
@@ -78,7 +78,7 @@ The Worker uses this database only as a fallback when a City record has no count
 
 ASN is downloaded from MaxMind's official GeoLite2-ASN endpoint. The GitHub Actions secret `MAXMIND_LICENSE_KEY` is required; the workflow checks for it before doing any work and fails clearly if it is missing. Keep the license key only in GitHub Actions Secrets, never in source code, Worker Variables, or a committed file.
 
-Before downloading, the updater sends a MaxMind `HEAD` request and compares the returned `Last-Modified` time with the build epoch recorded on the current R2 object. If MaxMind has not published a newer database, the download is skipped. If a newer version is available, the archive is downloaded, extracted and validated; its SHA-256 is compared with the current R2 metadata, and the R2 object is replaced only if the content changed. MaxMind states that update-check requests do not count toward the GeoLite daily download limit. The workflow checks twice weekly, so actual ASN database downloads are at most twice per week under normal operation. The similarly named `wp-statistics/GeoLite2-ASN` repository is not used because its published README is stale (last updated 2024-07-29).
+Before downloading, the updater sends a MaxMind `HEAD` request and compares the returned `Last-Modified` time with the build epoch recorded on the current R2 object. If MaxMind has not published a newer database, the download is skipped. If a newer version is available, the archive is downloaded, extracted and validated; its SHA-256 is compared with the current R2 metadata, and the R2 object is replaced only if the content changed. MaxMind states that update-check requests do not count toward the GeoLite daily download limit. The workflow checks daily at 08:00 UTC to match MaxMind's daily GeoLite ASN release cadence. The Country edition is released on Tuesday and Friday; the City mirror is also updated Tuesday and Friday. MaxMind's `HEAD` requests do not count toward the daily download limit, and a database archive is downloaded only when a newer build is available. The similarly named `wp-statistics/GeoLite2-ASN` repository is not used because its published README is stale (last updated 2024-07-29).
 
 ### One-time GitHub Actions setup
 
@@ -107,7 +107,7 @@ The updater runs on GitHub-hosted runners, so gzip decompression and database va
 
 This uses the existing `myip-datasets` bucket and overwrites the existing City, Country, and ASN object keys; it does not create dated database copies. The additional Country database consumes only its own MMDB file size in storage. R2 Standard currently includes 10 GB-month of storage, 1 million Class A operations and 10 million Class B operations per month, with no egress charge. The free allocation does not apply to Infrequent Access storage.
 
-The updater performs a small number of metadata checks (S3 `HeadObject`, Class B) for three datasets. It uploads with `PutObject` (Class A) only when a validated database changes. It does not list the bucket or copy objects, and it does not write an archive to R2. City's source-commit check also skips its download when the upstream repository has not changed. Keep this bucket on Standard storage and avoid storing unrelated large backups in it; R2's 10 GB free storage allowance is shared at the account level across buckets. The script cannot see usage in your other buckets, so confirm total account storage in the R2 Dashboard.
+The updater performs three small R2 metadata checks (S3 `HeadObject`, Class B) per daily run. It uploads with `PutObject` (Class A) only when a validated database changes. These checks amount to roughly 90 Class B operations per 30-day month, excluding normal application health/configuration checks. It does not list the bucket or copy objects, and it does not write an archive to R2. City's source-commit check also skips its download when the upstream repository has not changed. Keep this bucket on Standard storage and avoid storing unrelated large backups in it; R2's 10 GB free storage allowance is shared at the account level across buckets. The script cannot see usage in your other buckets, so confirm total account storage in the R2 Dashboard.
 
 ### License and attribution
 
