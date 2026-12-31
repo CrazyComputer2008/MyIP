@@ -10,10 +10,10 @@ import {
 } from '../frontend/data/ip-databases.js';
 
 describe('IP_DATABASES', () => {
-  it('has 7 unique ids covering 0–6', () => {
-    assert.equal(IP_DATABASES.length, 7);
+  it('has 6 unique ids covering 0–5', () => {
+    assert.equal(IP_DATABASES.length, 6);
     const ids = IP_DATABASES.map((d) => d.id);
-    assert.deepEqual([...ids].sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6]);
+    assert.deepEqual([...ids].sort((a, b) => a - b), [0, 1, 2, 3, 4, 5]);
   });
 
   // ids are stored in visitors' preferences: reordering the list must never
@@ -27,7 +27,6 @@ describe('IP_DATABASES', () => {
       'IP-API.com': 3,
       BigDataCloud: 4,
       'IPLocate.io': 5,
-      MaxMind: 6,
     });
   });
 
@@ -117,7 +116,7 @@ describe('applyConfigAvailability()', () => {
   it('keeps key-free sources always enabled', () => {
     const allOff = applyConfigAvailability(createInitialIpDBs(),
       { ipChecking: false, iplocate: false, bigdatacloud: false, ipapiis: false, ip2locationio: false });
-    for (const id of [3, 6]) {
+    for (const id of [3]) {
       assert.equal(allOff.find((db) => db.id === id).enabled, true, `id ${id} must stay enabled`);
     }
   });
