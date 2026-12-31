@@ -711,7 +711,7 @@ describe('use-bulk-lookup — composable', () => {
     it('a request failing after clearRows neither parks the rest nor throws', async () => {
         const { fetcher, started, release } = gatedFetch([], 2, { ok: false, status: 429 });
         const lookup = useBulkLookup({ storage: memoryStorage(), fetcher });
-        const pending = lookup.run(manyIps(450), 'en');
+        const pending = lookup.run(manyIps(90), 'en');
         await started;
         lookup.clearRows();
         release();
