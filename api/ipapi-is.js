@@ -3,6 +3,7 @@
 // geo shape (plus an `extended` block) via the shared makeGeoHandler factory.
 
 import { makeGeoHandler } from '../server/geo-handler.js';
+import { pickRandomApiKey } from '../common/api-keys.js';
 import { anyOf, buildExtended, buildMetric, detectedCode } from '../server/source-extended.js';
 
 // Whether a key is set; /api/configs reports it as the `ipapiis` flag.
@@ -11,9 +12,9 @@ export const isConfigured = () => Boolean(process.env.IPAPIIS_API_KEY);
 function buildUrl(req) {
     const ipAddress = req.query.ip;
 
-    const keys = (process.env.IPAPIIS_API_KEY).split(',');
-    const key = keys[Math.floor(Math.random() * keys.length)];
-    return `https://api.ipapi.is?q=${ipAddress}&key=${key}`;
+    const key = pickRandomApiKey(process.env.IPAPIIS_API_KEY);
+    if (!key) throw new Error('IPAPIIS_API_KEY_MISSING');
+    return `https://api.ipapi.is?q=${encodeURIComponent(ipAddress)}&key=${encodeURIComponent(key)}`;
 }
 
 // company.type → line type, consulted after the data-centre and mobile bits.
