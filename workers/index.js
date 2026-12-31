@@ -4,6 +4,7 @@ import { httpServerHandler } from "cloudflare:node";
 import { isValidDomain, isValidIP, isUsablePublicIP } from "../common/valid-ip.js";
 import { setUpstreamUserAgent } from "../common/fetch-with-timeout.js";
 import bulkLookupHandler from "./bulk-lookup.js";
+import { lookupMaxMindR2, getMaxMindStorageStatus } from "./maxmind-r2.js";
 import whoisHandler from "./whois.js";
 import dnsResolverHandler from "./dns-resolver.js";
 
@@ -110,15 +111,22 @@ const requireDomain = (req, res, next) => {
 
 app.use("/api", noStore);
 
-app.get("/api/_worker/health", (_req, res) => {
+app.get("/api/_worker/health", async (_req, res) => {
+  const datasets = await getMaxMindStorageStatus().catch((error) => ({
+    configured: false,
+    ready: false,
+    reason: error.message
+  }));
+
   res.json({
     ok: true,
     service: "myip",
     runtime: "cloudflare-workers",
     version: "8.4.0",
+    datasets: { maxmind: datasets },
     bulkLookup: {
-      provider: "ip2locationio",
-      configured: Boolean(process.env.IP2LOCATION_API_KEY),
+      provider: "maxmind",
+      configured: Boolean(datasets.ready),
       maxIpsPerRequest: 40
     },
     migratedApis: [
@@ -128,6 +136,7 @@ app.get("/api/_worker/health", (_req, res) => {
       "bigdatacloud",
       "ipapiis",
       "ip2locationio",
+      "maxmind",
       "bulk-lookup",
       "whois",
       "dnsresolver",
@@ -142,9 +151,12 @@ app.get("/api/_worker/health", (_req, res) => {
 
 app.use("/api", sameSiteReferer);
 
-app.get("/api/configs", publicCache(60 * 60), (_req, res) => {
+app.get("/api/configs", publicCache(60), async (_req, res) => {
+  const maxmindStatus = await getMaxMindStorageStatus().catch(() => ({ ready: false }));
+
   res.json({
     map: false,
+    maxmind: Boolean(maxmindStatus.ready),
     iplocate: Boolean(process.env.IPLOCATE_IO_API_KEY),
     bigdatacloud: Boolean(process.env.BIGDATACLOUD_API_KEY),
     ipapiis: Boolean(process.env.IPAPIIS_API_KEY),
@@ -153,7 +165,7 @@ app.get("/api/configs", publicCache(60 * 60), (_req, res) => {
     cloudFlare: false,
     reportSharing: false,
     userStorage: false,
-    bulkLookupSource: "ip2locationio"
+    bulkLookupSource: "maxmind"
   });
 });
 
@@ -162,6 +174,18 @@ app.get("/api/ipapicom", requirePublicIP, publicCache(DAY), ipApiComHandler);
 app.get("/api/bigdatacloud", requirePublicIP, publicCache(DAY), bigDataCloudHandler);
 app.get("/api/ipapiis", requirePublicIP, publicCache(DAY), ipApiIsHandler);
 app.get("/api/ip2locationio", requirePublicIP, publicCache(DAY), ip2LocationHandler);
+
+app.get("/api/maxmind", requirePublicIP, publicCache(DAY), async (req, res) => {
+  try {
+    res.json(await lookupMaxMindR2(req.query.ip, req.query.lang));
+  } catch (error) {
+    console.error("MyIP MaxMind Worker API error:", error);
+    res.status(error.statusCode || 503).json({
+      error: error.code || "MAXMIND_UNAVAILABLE",
+      message: error.message
+    });
+  }
+});
 app.get("/api/ipchecking", requirePublicIP, ipCheckingHandler);
 app.get("/api/ipblocklist", requirePublicIP, ipBlocklistHandler);
 
