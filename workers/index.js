@@ -1,5 +1,6 @@
 import express from "express";
 import { httpServerHandler } from "cloudflare:node";
+import { env } from "cloudflare:workers";
 
 import { isValidDomain, isValidIP, isUsablePublicIP } from "../common/valid-ip.js";
 import { isValidBgpPrefix } from "../common/bgp-prefix.js";
@@ -32,13 +33,47 @@ import { createReport, getReport, isReportSharingConfigured } from "./share-repo
 const app = express();
 const DAY = 24 * 60 * 60;
 
+// Cloudflare Dashboard bindings are available through the native Workers
+// env object. Copy the known text/secret bindings into process.env before
+// dispatching requests so shared Node-compatible API handlers can read them
+// consistently, including on Dashboard Git-based deployments.
+const WORKER_ENV_NAMES = [
+  "VITE_SITE_URL",
+  "ALLOWED_DOMAINS",
+  "RIPESTAT_SOURCE_APP",
+  "IPLOCATE_IO_API_KEY",
+  "IPINFO_API_KEY",
+  "IPINFO_API_TOKEN",
+  "BIGDATACLOUD_API_KEY",
+  "IPAPIIS_API_KEY",
+  "IP2LOCATION_API_KEY",
+  "GOOGLE_MAP_API_KEY",
+  "CLOUDFLARE_API_KEY",
+  "CLOUDFLARE_API",
+  "CLOUDFLARE_ACCOUNT_ID",
+  "CLOUDFLARE_KV_NAMESPACE_ID",
+  "IPCHECKING_API_KEY",
+  "IPCHECKING_API_ENDPOINT"
+];
+
+const populateWorkerEnvironment = (_req, _res, next) => {
+  for (const name of WORKER_ENV_NAMES) {
+    const value = env[name];
+    if (value !== undefined && value !== null) {
+      process.env[name] = String(value);
+    }
+  }
+
+  const siteUrl = (process.env.VITE_SITE_URL || "https://ip.qfj-homelab.net").replace(/\\/+$/, "");
+  setUpstreamUserAgent("MyIP/8.4.0/" + siteUrl);
+  next();
+};
+
 app.disable("x-powered-by");
 app.use(express.json({ limit: "500kb" }));
+app.use(populateWorkerEnvironment);
 
-const siteUrl = (process.env.VITE_SITE_URL || "https://ip.qfj-homelab.net").replace(/\/+$/, "");
-setUpstreamUserAgent("MyIP/8.4.0/" + siteUrl);
-
-const allowedRefererHosts = new Set(
+const allowedRefererHosts = () => new Set(
   (process.env.ALLOWED_DOMAINS || "")
     .split(",")
     .map((host) => host.trim().toLowerCase())
@@ -64,7 +99,7 @@ const sameSiteReferer = (req, res, next) => {
   }
 
   const requestHost = String(req.hostname || "").toLowerCase();
-  if (refererHost !== requestHost && !allowedRefererHosts.has(refererHost)) {
+  if (refererHost !== requestHost && !allowedRefererHosts().has(refererHost)) {
     return res.status(403).json({ error: "Access denied" });
   }
 
