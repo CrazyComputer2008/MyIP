@@ -221,7 +221,7 @@ const loadEvents = async () => {
         return;
     }
     try {
-        const res = await fetchWithTimeout('/api/cfradar?view=outages', { timeoutMs: 10000 });
+        const res = await fetchWithTimeout('/api/cfradar?view=outages', { timeoutMs: 35000 });
         if (!res.ok) return;
         const data = await res.json();
         cachedEvents.value = Array.isArray(data.events) ? data.events : [];
