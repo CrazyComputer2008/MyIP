@@ -79,7 +79,7 @@ Set `CLOUDFLARE_API_KEY` (legacy alias `CLOUDFLARE_API` is also accepted) to ena
 
 Create a Cloudflare API Token with **Account → Radar → Read** permission. The `cloudFlare` flag is enabled only when the token is present. The Worker queries Radar directly and applies per-view edge cache lifetimes; Radar responses never expose the token.
 
-The original ASN Profile composition is partially degraded in this Worker deployment when the Node-only CAIDA/PeeringDB filesystem snapshots are not available. Radar summaries, BGP prefixes, country shares (using the existing MaxMind R2 City database), RDAP registration, ASRank, and RIPEstat neighbour data are queried by the Worker. PeeringDB and IPCheck.ing reputation sections remain omitted until their original local/private data dependencies are migrated. ASN Connectivity is served from RIPEstat's observed ASN-neighbour data in this Worker; it is not the same multi-hop CAIDA snapshot topology used by the Node deployment.
+The original ASN Profile composition is partially degraded in this Worker deployment when the Node-only CAIDA/PeeringDB filesystem snapshots are not available. Radar summaries, BGP prefixes, country shares (using the existing MaxMind R2 City database), RDAP registration, ASRank, and RIPEstat neighbour data are queried by the Worker. PeeringDB and IPCheck.ing reputation sections remain omitted until their original local/private data dependencies are migrated. ASN Connectivity is served from RIPEstat's observed ASN-neighbour data in this Worker; it is not the same multi-hop CAIDA snapshot topology used by the Node deployment. To stay within Workers Free subrequest limits, the displayed name-enriched neighbour list is capped at 24 entries; RIPEstat's overall left/right/uncertain counts are retained. ASN History name enrichment is capped at 30 ASNs; every history row and its visibility score is retained, while rows beyond that enrichment cap simply show no organization name.
 
 ### Shareable diagnostic reports
 
@@ -93,7 +93,7 @@ Create a Workers KV namespace, then grant the same Cloudflare API Token **Worker
 
 ### RIPEstat source identifier
 
-`RIPESTAT_SOURCE_APP` is not a secret and does not need registration. It is sent as the `sourceapp` parameter on RIPEstat calls. The Worker defaults to `myip`; you can override it with a deployment-specific identifier. ASN History and ASN Connectivity still work without it.
+`RIPESTAT_SOURCE_APP` is not a secret and does not need registration. It is sent as the `sourceapp` parameter on RIPEstat calls. This deployment sets it to `myip-ip.qfj-homelab.net` in `wrangler.jsonc`; ASN History and ASN Connectivity still work without it.
 
 ## Current Worker API coverage
 
