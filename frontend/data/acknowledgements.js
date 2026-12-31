@@ -16,6 +16,7 @@ export const ACKNOWLEDGEMENT_GROUPS = [
         items: [
             { name: 'IPAPI.is', link: 'https://ipapi.is/?ref=myip' },
             { name: 'IP2Location.io', link: 'https://www.ip2location.io' },
+            { name: 'GeoLite2 by MaxMind (WP Statistics mirror)', link: 'https://github.com/wp-statistics/GeoLite2-City' },
             { name: 'ProxyCheck.io', link: 'https://proxycheck.io/' },
             { name: 'Globalping by jsDelivr', link: 'https://globalping.io/' },
             { name: 'RIPE NCC', link: 'https://stat.ripe.net/' },
