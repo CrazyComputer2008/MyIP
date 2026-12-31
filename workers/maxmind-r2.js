@@ -144,10 +144,24 @@ export async function getMaxMindStorageStatus() {
     bucket.head(MAXMIND_ASN_OBJECT)
   ]);
 
+  const describeObject = (object) => {
+    if (!object) return { exists: false };
+    const custom = object.customMetadata || {};
+    return {
+      exists: true,
+      size: object.size,
+      uploaded: object.uploaded instanceof Date ? object.uploaded.toISOString() : null,
+      source: custom.sourcerepo || null,
+      sourceCommit: custom.sourcecommit || null,
+      buildEpoch: custom.buildepoch || null,
+      sha256: custom.sha256 || null
+    };
+  };
+
   return {
     configured: true,
     ready: Boolean(city && asn),
-    city: city ? { exists: true, size: city.size } : { exists: false },
-    asn: asn ? { exists: true, size: asn.size } : { exists: false }
+    city: describeObject(city),
+    asn: describeObject(asn)
   };
 }
