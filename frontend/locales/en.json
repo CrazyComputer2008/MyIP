@@ -1169,7 +1169,8 @@
     "CyberAtlas": "See which of the 16 Cyber Archetypes you are",
     "RpkiCheck": "Validate an IP prefix and its BGP origin against RPKI",
     "DomainSecurity": "Audit DNS records, DNSSEC and email authentication settings",
-    "IPv6Diagnostics": "Test your browser's native IPv4 and IPv6 connectivity"
+    "IPv6Diagnostics": "Test your browser's native IPv4 and IPv6 connectivity",
+    "TorExitCheck": "Check whether a public IPv4 address is a Tor exit relay"
   },
   "macchecker": {
     "Title": "MAC Lookup",
@@ -2635,6 +2636,23 @@
     "status": {
       "available": "Available",
       "notDetected": "Not detected"
+    }
+  },
+  "torCheck": {
+    "Title": "Tor Exit Node Check",
+    "Note": "Check a public IPv4 address against the Tor Project's DNS Exit List (TorDNSEL). The query uses public DNS over HTTPS and does not require an API key.",
+    "InputLabel": "Public IPv4 address",
+    "Lookup": "Check Tor exit list",
+    "QueryIP": "Queried IP",
+    "InvalidIP": "Enter a globally routable IPv4 address. IPv6 is not supported by this TorDNSEL lookup.",
+    "FetchError": "The Tor exit list could not be queried. Please try again later.",
+    "Fingerprints": "Relay fingerprints",
+    "CheckedAt": "Checked at {time}",
+    "Source": "Tor Project source",
+    "Disclaimer": "A match means the address was observed as a Tor exit relay. A non-match only means it was not listed at query time; it does not identify VPNs, bridges, or other proxy services.",
+    "status": {
+      "listed": "Listed as a Tor exit",
+      "not_listed": "Not listed as a Tor exit"
     }
   }
 }
