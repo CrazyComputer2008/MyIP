@@ -5,6 +5,7 @@
 // shared makeGeoHandler factory.
 
 import { makeGeoHandler } from '../server/geo-handler.js';
+import { pickRandomApiKey } from '../common/api-keys.js';
 import { anyOf, buildExtended, detectedCode } from '../server/source-extended.js';
 
 // Whether a key is set; /api/configs reports it as the `bigdatacloud` flag.
@@ -14,10 +15,10 @@ const buildUrl = (req) => {
     const ipAddress = req.query.ip;
     const lang = req.query.lang || 'en';
 
-    const keys = (process.env.BIGDATACLOUD_API_KEY).split(',');
-    const key = keys[Math.floor(Math.random() * keys.length)];
+    const key = pickRandomApiKey(process.env.BIGDATACLOUD_API_KEY);
+    if (!key) throw new Error('BIGDATACLOUD_API_KEY_MISSING');
     const url = 'https://api-bdc.net/data/ip-geolocation-full'
-        + `?ip=${ipAddress}&localityLanguage=${encodeURIComponent(lang)}&key=${key}`;
+        + `?ip=${encodeURIComponent(ipAddress)}&localityLanguage=${encodeURIComponent(lang)}&key=${encodeURIComponent(key)}`;
     return { url, logContext: { lang } };
 };
 
