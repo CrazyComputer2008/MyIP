@@ -1,0 +1,53 @@
+name: Update MaxMind databases in Cloudflare R2
+
+on:
+  schedule:
+    # wp-statistics updates GeoLite2-City every Tuesday and Friday at 06:00 UTC.
+    # Run two hours later so its GitHub commit is available.
+    - cron: "0 8 * * 2,5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: myip-maxmind-r2-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Download, validate and upload MaxMind databases
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout the deployed Worker branch
+        uses: actions/checkout@v4
+        with:
+          ref: cloudflare
+          path: app
+          fetch-depth: 1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+
+      - name: Install the MaxMind DB validator
+        run: npm install --prefix "$RUNNER_TEMP/maxmind-validator" --no-save --no-package-lock maxmind@5.1.1
+
+      - name: Check required tools
+        run: |
+          node --version
+          aws --version
+
+      - name: Update R2 databases
+        working-directory: app
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          MAXMIND_RUNTIME_DIR: ${{ runner.temp }}/maxmind-validator
+          # Optional: set this GitHub Actions secret to update ASN from MaxMind too.
+          MAXMIND_LICENSE_KEY: ${{ secrets.MAXMIND_LICENSE_KEY }}
+        run: node scripts/update-maxmind-r2.mjs
