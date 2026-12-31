@@ -11,7 +11,8 @@
     "LOG_FORMAT": "json",
     "LOG_LEVEL": "info",
     "VITE_SITE_URL": "https://ip.qfj-homelab.net",
-    "ALLOWED_DOMAINS": "myip.qfj-homelab.workers.dev,ip.qfj-homelab.net"
+    "ALLOWED_DOMAINS": "myip.qfj-homelab.workers.dev,ip.qfj-homelab.net",
+    "RIPESTAT_SOURCE_APP": "myip-ip.qfj-homelab.net"
   },
   "r2_buckets": [
     {
