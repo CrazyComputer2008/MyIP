@@ -2,8 +2,8 @@
  * Scheduled GitHub Actions updater for MaxMind databases stored in Cloudflare R2.
  *
  * City is sourced from wp-statistics/GeoLite2-City (the exact repository requested).
- * ASN remains untouched unless MAXMIND_LICENSE_KEY is supplied; when present,
  * ASN is refreshed from MaxMind's official GeoLite2 download endpoint.
+ * MAXMIND_LICENSE_KEY is required and is read only from GitHub Actions Secrets.
  *
  * Required environment:
  *   CLOUDFLARE_ACCOUNT_ID
