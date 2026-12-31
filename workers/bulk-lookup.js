@@ -67,12 +67,13 @@ async function lookupOne(ip, key) {
       response.status === 429 ||
       (response.status === 403 && /(quota|monthly|limit|exceed)/i.test(message));
 
+    const noCredits = response.status === 402;
     const error = new Error(
-      quotaExceeded
-        ? "IP2Location.io monthly query quota has been reached."
+      quotaExceeded || noCredits
+        ? "IP2Location.io monthly query quota or credits have been exhausted."
         : "IP2Location.io returned HTTP " + response.status
     );
-    error.statusCode = quotaExceeded ? 429 : 502;
+    error.statusCode = quotaExceeded || noCredits ? 429 : response.status >= 500 ? 503 : 502;
     throw error;
   }
 
