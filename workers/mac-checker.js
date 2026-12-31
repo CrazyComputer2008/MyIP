@@ -226,7 +226,7 @@ export const getOuiStorageStatus = async (bucket) => {
     files,
     checkedAt: metadata.lastchecked || null,
     changedRegistries: metadata.changedregistries
-      ? metadata.changedregistries.split(",").filter(Boolean)
+      ? metadata.changedregistries.split(";").filter(Boolean)
       : []
   };
 };
