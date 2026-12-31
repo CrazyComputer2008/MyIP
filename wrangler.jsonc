@@ -13,6 +13,12 @@
     "VITE_SITE_URL": "https://ip.qfj-homelab.net",
     "ALLOWED_DOMAINS": "myip.qfj-homelab.workers.dev,ip.qfj-homelab.net"
   },
+  "r2_buckets": [
+    {
+      "binding": "MYIP_DATASETS",
+      "bucket_name": "myip-datasets"
+    }
+  ],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
