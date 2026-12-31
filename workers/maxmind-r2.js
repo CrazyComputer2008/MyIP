@@ -26,10 +26,9 @@ export function normalizeMaxMindLang(tag) {
 }
 
 async function loadReaders(bucket) {
-  const [cityObject, asnObject, countryObject] = await Promise.all([
+  const [cityObject, asnObject] = await Promise.all([
     bucket.get(MAXMIND_CITY_OBJECT),
-    bucket.get(MAXMIND_ASN_OBJECT),
-    bucket.get(MAXMIND_COUNTRY_OBJECT)
+    bucket.get(MAXMIND_ASN_OBJECT)
   ]);
 
   if (!cityObject || !asnObject) {
@@ -55,7 +54,7 @@ async function loadReaders(bucket) {
       // Country data is optional and loaded lazily only if the City record
       // does not contain a country. This avoids permanently adding another
       // MMDB reader to the normal lookup memory footprint.
-      countryObject: countryObject || null,
+      bucket,
       countryReaderPromise: null
     };
   } catch (cause) {
@@ -69,16 +68,21 @@ async function loadReaders(bucket) {
 }
 
 async function getCountryReader(readers) {
-  if (!readers?.countryObject) return null;
+  if (!readers?.bucket) return null;
   if (!readers.countryReaderPromise) {
-    const promise = readers.countryObject.arrayBuffer().then((bytes) => {
+    const promise = (async () => {
+      // Avoid even a Country object read on the normal path. The file is
+      // fetched from R2 only if a City record lacks country data.
+      const countryObject = await readers.bucket.get(MAXMIND_COUNTRY_OBJECT);
+      if (!countryObject) return null;
+      const bytes = await countryObject.arrayBuffer();
       const reader = new Reader(Buffer.from(bytes));
       const databaseType = reader?.metadata?.databaseType;
       if (databaseType !== "GeoLite2-Country") {
         throw new Error("R2 Country object is not a GeoLite2-Country database");
       }
       return reader;
-    });
+    })();
     readers.countryReaderPromise = promise;
     promise.catch(() => {
       if (readers.countryReaderPromise === promise) {
@@ -179,7 +183,7 @@ export async function lookupMaxMindR2(ip, lang) {
 
 /**
  * Read only object metadata for feature availability. This keeps the UI from
- * selecting MaxMind before both database files have been uploaded.
+ * selecting MaxMind before the required City and ASN database files have been uploaded.
  */
 export async function getMaxMindStorageStatus() {
   const bucket = env.MYIP_DATASETS;
