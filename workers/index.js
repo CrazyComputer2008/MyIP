@@ -16,6 +16,8 @@ import ip2LocationHandler from "../api/ip2location-io.js";
 import githubStarsHandler from "../api/github-stars.js";
 import globalpingProbesHandler from "../api/globalping-probes.js";
 import ooniBlockingHandler from "../api/ooni-blocking.js";
+import ipCheckingHandler from "../api/ipcheck-ing.js";
+import ipBlocklistHandler from "../api/ip-blocklist.js";
 
 const app = express();
 const DAY = 24 * 60 * 60;
@@ -133,6 +135,8 @@ app.get("/api/_worker/health", async (_req, res) => {
       "bulk-lookup",
       "whois",
       "dnsresolver",
+      "ipchecking",
+      "ipblocklist",
       "github-stars",
       "globalping-probes",
       "ooni-blocking"
@@ -149,7 +153,7 @@ app.get("/api/configs", publicCache(60 * 60), (_req, res) => {
     bigdatacloud: Boolean(process.env.BIGDATACLOUD_API_KEY),
     ipapiis: Boolean(process.env.IPAPIIS_API_KEY),
     ip2locationio: Boolean(process.env.IP2LOCATION_API_KEY),
-    ipChecking: false,
+    ipChecking: Boolean(process.env.IPCHECKING_API_KEY && process.env.IPCHECKING_API_ENDPOINT),
     cloudFlare: false,
     reportSharing: false,
     userStorage: false,
@@ -162,6 +166,8 @@ app.get("/api/ipapicom", requirePublicIP, publicCache(DAY), ipApiComHandler);
 app.get("/api/bigdatacloud", requirePublicIP, publicCache(DAY), bigDataCloudHandler);
 app.get("/api/ipapiis", requirePublicIP, publicCache(DAY), ipApiIsHandler);
 app.get("/api/ip2locationio", requirePublicIP, publicCache(DAY), ip2LocationHandler);
+app.get("/api/ipchecking", requirePublicIP, ipCheckingHandler);
+app.get("/api/ipblocklist", requirePublicIP, ipBlocklistHandler);
 
 app.get("/api/maxmind", requirePublicIP, publicCache(DAY), async (req, res) => {
   try {
