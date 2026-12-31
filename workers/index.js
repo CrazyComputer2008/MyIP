@@ -210,38 +210,6 @@ app.get("/api/_worker/health", async (_req, res) => {
   });
 });
 
-// Temporary, value-safe environment diagnostic. It reports only whether
-// each binding exists; secret values are never returned or logged.
-const ENV_DIAGNOSTIC_NAMES = [
-  "IPINFO_API_KEY",
-  "IPAPIIS_API_KEY",
-  "IP2LOCATION_API_KEY",
-  "GOOGLE_MAP_API_KEY",
-  "CLOUDFLARE_API_KEY",
-  "CLOUDFLARE_ACCOUNT_ID",
-  "CLOUDFLARE_KV_NAMESPACE_ID",
-  "IPLOCATE_IO_API_KEY",
-  "BIGDATACLOUD_API_KEY",
-  "ALLOWED_DOMAINS"
-];
-
-app.get("/api/_worker/env-check", noStore, (_req, res) => {
-  const present = (value) => typeof value === "string" && value.trim().length > 0;
-  const nativeEnv = Object.fromEntries(
-    ENV_DIAGNOSTIC_NAMES.map((name) => [name, present(env[name])])
-  );
-  const processEnv = Object.fromEntries(
-    ENV_DIAGNOSTIC_NAMES.map((name) => [name, present(process.env[name])])
-  );
-
-  res.json({
-    ok: true,
-    diagnostic: "env-diagnostic-v1",
-    nativeEnv,
-    processEnv
-  });
-});
-
 app.use("/api", sameSiteReferer);
 
 app.get("/api/configs", publicCache(60 * 60), async (_req, res) => {
