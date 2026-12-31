@@ -1166,7 +1166,8 @@
     "SecurityChecklist": "全面的数字生活安全检查清单",
     "PersonaCheck": "把网站看到的你，和你想扮成的本地人做对照",
     "IpBlocklist": "查看 IP 是否出现在垃圾邮件、滥用、代理或 VPN 黑名单上",
-    "CyberAtlas": "看看你是 16 个赛博人格中的哪一个"
+    "CyberAtlas": "看看你是 16 个赛博人格中的哪一个",
+    "RpkiCheck": "检查 IP 所属 BGP 前缀及起源 ASN 的 RPKI 授权状态"
   },
   "macchecker": {
     "Title": "MAC 地址查询",
@@ -2543,5 +2544,29 @@
   },
   "cyberatlas": {
     "Title": "赛博人格图鉴"
+  },
+  "rpkiCheck": {
+    "Title": "RPKI 路由起源检查",
+    "Note": "输入公网 IP，查询其所属的 BGP 前缀和起源 ASN，并通过路由起源授权（ROA）验证该 ASN 是否有权宣告此路由。数据来自 RIPEstat。",
+    "InputLabel": "公网 IP 地址",
+    "Placeholder": "例如 1.1.1.1",
+    "Lookup": "检查 RPKI",
+    "QueryIP": "查询 IP",
+    "Source": "RIPEstat 数据来源",
+    "Prefix": "观测到的 BGP 前缀",
+    "NotRouted": "RIPEstat 未找到覆盖此地址的已宣告 BGP 路由。",
+    "InvalidIP": "请输入有效的全球可路由 IPv4 或 IPv6 地址。",
+    "FetchError": "暂时无法完成 RPKI 检查，请稍后重试。",
+    "Disclaimer": "RPKI 状态表示当前观测到的路由起源是否获得已发布 ROA 授权，并不代表对网络安全性或可达性的全面评估。",
+    "ROAs": "匹配的路由起源授权（ROA）",
+    "NoROA": "未找到适用于此起源 ASN 的 ROA。",
+    "Truncated": "当前显示 {shown} / {total} 个观测到的起源 ASN。",
+    "status": {
+      "valid": "有效",
+      "invalid_asn": "起源 ASN 无效",
+      "invalid_length": "前缀长度无效",
+      "unknown": "未知（没有覆盖的 ROA）",
+      "unavailable": "暂时无法验证"
+    }
   }
 }
