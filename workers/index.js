@@ -3,7 +3,7 @@ import { httpServerHandler } from "cloudflare:node";
 
 import { isValidDomain, isValidIP, isUsablePublicIP } from "../common/valid-ip.js";
 import { setUpstreamUserAgent } from "../common/fetch-with-timeout.js";
-import { lookupMaxMindR2 } from "./maxmind-r2.js";
+import { lookupMaxMindR2, getMaxMindStorageStatus } from "./maxmind-r2.js";
 import bulkLookupHandler from "./bulk-lookup.js";
 
 import ipLocateHandler from "../api/iplocate.js";
@@ -107,12 +107,19 @@ const requireDomain = (req, res, next) => {
 
 app.use("/api", noStore);
 
-app.get("/api/_worker/health", (_req, res) => {
+app.get("/api/_worker/health", async (_req, res) => {
+  let maxmindR2;
+  try {
+    maxmindR2 = await getMaxMindStorageStatus();
+  } catch (error) {
+    maxmindR2 = { configured: true, ready: false, error: error.message };
+  }
   res.json({
     ok: true,
     service: "myip",
     runtime: "cloudflare-workers",
     version: "8.4.0",
+    maxmindR2,
     migratedApis: [
       "configs",
       "iplocate",
