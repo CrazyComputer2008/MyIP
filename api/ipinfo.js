@@ -35,9 +35,8 @@ export const modifyJsonForIpInfo = (json) => {
 
 const buildUrl = (req) => {
   const token = getIpInfoKeys();
-  if (!token) throw new Error("IPINFO_API_KEY_MISSING");
   const url = new URL("https://ipinfo.io/" + encodeURIComponent(req.query.ip) + "/json");
-  url.searchParams.set("token", token);
+  if (token) url.searchParams.set("token", token);
   return url.toString();
 };
 
