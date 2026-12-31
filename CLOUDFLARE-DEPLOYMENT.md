@@ -49,6 +49,14 @@ Add `IPCHECKING_API_ENDPOINT` as a plain-text variable containing the base URL s
 
 MaxMind itself does not need a Worker API key when using the R2-backed GeoLite2 files. Do not commit secret values to Git or expose them in the frontend.
 
+## RPKI route-origin check
+
+The Advanced Tools page `RPKI Route Origin Check` is available without an API key. It accepts a public IP address, asks RIPEstat `network-info` for the covering BGP prefix and observed origin ASN(s), then calls `rpki-validation` for each origin. It reports `valid`, `invalid_asn`, `invalid_length`, `unknown`, or `unavailable`. Multi-origin responses are capped at five ASNs to keep Worker subrequests bounded. Successful responses are cached at the Worker edge for one hour.
+
+The optional `RIPESTAT_SOURCE_APP` variable identifies the deployment in RIPEstat requests; it is not a credential and is not required. The Worker defaults to `MyIP` when it is absent. Attribute the data to RIPEstat when displaying or reusing it.
+
+Verify after deployment by opening `/tools/rpki` in the site and checking a public IP such as `1.1.1.1`. The JSON API is `/api/rpki-check?ip=1.1.1.1` and, like other `/api` routes, expects a same-site Referer.
+
 ## Current Worker API coverage
 
 Migrated to Workers:
@@ -68,6 +76,7 @@ Migrated to Workers:
 - `/api/github-stars`
 - `/api/globalping-probes`
 - `/api/ooni-blocking`
+- `/api/rpki-check` (RIPEstat BGP prefix + RPKI validation; no API key)
 - `/api/_worker/health`
 
 Other APIs remain explicitly unavailable until migrated. Health confirms Worker and R2 dataset readiness; it does not validate provider API credentials or MaxMind licensing.
