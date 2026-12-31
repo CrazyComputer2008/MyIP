@@ -21,6 +21,7 @@ export const IP_DATABASES = [
   { id: 4, slug: 'bigdatacloud', text: 'BigDataCloud', url: '/api/bigdatacloud?ip={{ip}}&lang={{lang}}', enabled: true, configKey: 'bigdatacloud', extended: true, attribution: { url: 'https://www.bigdatacloud.com/' } },
   { id: 5, slug: 'iplocate', text: 'IPLocate.io', url: '/api/iplocate?ip={{ip}}', enabled: true, configKey: 'iplocate', extended: true, attribution: { url: 'https://www.iplocate.io/' } },
   { id: 6, slug: 'maxmind', text: 'MaxMind', url: '/api/maxmind?ip={{ip}}&lang={{lang}}', enabled: true, configKey: 'maxmind', attribution: { url: 'https://www.maxmind.com/' } },
+  { id: 7, slug: 'ipinfo', text: 'IPinfo.io', url: '/api/ipinfo?ip={{ip}}', enabled: true, configKey: 'ipinfo', attribution: { url: 'https://ipinfo.io/' } },
 ];
 
 /**
