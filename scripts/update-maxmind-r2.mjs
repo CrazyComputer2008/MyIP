@@ -180,7 +180,6 @@ async function uploadToR2(filePath, objectKey, metadata) {
     "--region", "auto",
     "--content-type", "application/octet-stream",
     "--cache-control", "no-cache",
-    "--metadata-directive", "REPLACE",
     "--metadata", customMetadata,
     "--no-progress",
   ]);
