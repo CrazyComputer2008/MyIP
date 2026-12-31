@@ -2,7 +2,7 @@
  * Scheduled GitHub Actions updater for MaxMind databases stored in Cloudflare R2.
  *
  * City is sourced from wp-statistics/GeoLite2-City (the exact repository requested).
- * ASN is refreshed from MaxMind's official GeoLite2 download endpoint.
+ * Country and ASN are refreshed from MaxMind's official GeoLite2 download endpoint.
  * MAXMIND_LICENSE_KEY is required and is read only from GitHub Actions Secrets.
  *
  * Required environment:
@@ -27,12 +27,15 @@ const CITY_FILE = "GeoLite2-City.mmdb";
 const CITY_ARCHIVE = "GeoLite2-City.mmdb.gz";
 const ASN_FILE = "GeoLite2-ASN.mmdb";
 const ASN_ARCHIVE = "GeoLite2-ASN.tar.gz";
+const COUNTRY_FILE = "GeoLite2-Country.mmdb";
+const COUNTRY_ARCHIVE = "GeoLite2-Country.tar.gz";
 const GITHUB_API = "https://api.github.com";
 const MAXMIND_DOWNLOAD = "https://download.maxmind.com/app/geoip_download";
 
 const MIN_SIZE = {
   [CITY_FILE]: 20 * 1024 * 1024,
   [ASN_FILE]: 1 * 1024 * 1024,
+  [COUNTRY_FILE]: 1 * 1024 * 1024,
 };
 const MAX_SIZE = 256 * 1024 * 1024;
 
@@ -149,7 +152,12 @@ async function findFile(directory, fileName) {
 
 async function validateDatabase(filePath, expectedType) {
   const fileStat = await stat(filePath);
-  const minimum = MIN_SIZE[expectedType === "GeoLite2-City" ? CITY_FILE : ASN_FILE];
+  const databaseFile = expectedType === "GeoLite2-City"
+    ? CITY_FILE
+    : expectedType === "GeoLite2-Country"
+      ? COUNTRY_FILE
+      : ASN_FILE;
+  const minimum = MIN_SIZE[databaseFile];
   if (fileStat.size < minimum || fileStat.size > MAX_SIZE) {
     throw new Error(
       expectedType + " database has unexpected size " + fileStat.size + " bytes",
@@ -266,6 +274,71 @@ async function updateCity(tempDir) {
   };
 }
 
+async function updateCountry(tempDir, licenseKey) {
+  const archivePath = join(tempDir, COUNTRY_ARCHIVE);
+  const extractedDir = join(tempDir, "country-extracted");
+  const databasePath = join(tempDir, COUNTRY_FILE);
+  const url = new URL(MAXMIND_DOWNLOAD);
+  url.searchParams.set("edition_id", "GeoLite2-Country");
+  url.searchParams.set("license_key", licenseKey);
+  url.searchParams.set("suffix", "tar.gz");
+
+  const previous = readR2Metadata(COUNTRY_FILE);
+  const remoteLastModified = await getMaxMindLastModified(url);
+  const previousBuildTime = Date.parse(previous?.buildepoch || "");
+
+  if (remoteLastModified && Number.isFinite(previousBuildTime) &&
+      remoteLastModified <= previousBuildTime) {
+    console.log("Country database is already current (MaxMind Last-Modified: " +
+      new Date(remoteLastModified).toISOString() + ").");
+    return {
+      updated: false,
+      buildEpoch: previous.buildepoch,
+      checkedAt: new Date().toISOString(),
+    };
+  }
+
+  if (!remoteLastModified) {
+    console.log("MaxMind did not provide a valid Country Last-Modified header; downloading to verify the database.");
+  } else {
+    console.log("MaxMind Country database is newer than the R2 copy; downloading the update.");
+  }
+
+  await downloadToFile(url, archivePath, {}, "MaxMind GeoLite2-Country");
+
+  await mkdir(extractedDir, { recursive: true });
+  const tarResult = spawnSync("tar", ["-xzf", archivePath, "-C", extractedDir], {
+    encoding: "utf8",
+    maxBuffer: 2 * 1024 * 1024,
+  });
+  if (tarResult.error) throw tarResult.error;
+  if (tarResult.status !== 0) {
+    throw new Error("Could not extract the MaxMind Country archive: " + (tarResult.stderr || "").trim());
+  }
+
+  const extracted = await findFile(extractedDir, COUNTRY_FILE);
+  if (!extracted) throw new Error("GeoLite2-Country.mmdb was not present in the MaxMind archive");
+  await copyFile(extracted, databasePath);
+
+  const validated = await validateDatabase(databasePath, "GeoLite2-Country");
+  if (previous?.sha256 === validated.sha256) {
+    console.log("Country database checksum is unchanged; skipping the R2 write.");
+    return { updated: false, buildEpoch: validated.buildEpoch };
+  }
+
+  await uploadToR2(databasePath, COUNTRY_FILE, {
+    sourcerepo: "MaxMind-GeoLite2-Country",
+    buildepoch: validated.buildEpoch,
+    sha256: validated.sha256,
+  });
+
+  return {
+    updated: true,
+    buildEpoch: validated.buildEpoch,
+    size: validated.size,
+  };
+}
+
 async function updateAsn(tempDir, licenseKey) {
   const archivePath = join(tempDir, ASN_ARCHIVE);
   const extractedDir = join(tempDir, "asn-extracted");
@@ -340,10 +413,11 @@ async function main() {
   const tempDir = await mkdtemp(join(tmpdir(), "myip-maxmind-r2-"));
   try {
     const city = await updateCity(tempDir);
+    const country = await updateCountry(tempDir, licenseKey);
     const asn = await updateAsn(tempDir, licenseKey);
 
     console.log("MaxMind R2 update finished.");
-    console.log(JSON.stringify({ city, asn }, null, 2));
+    console.log(JSON.stringify({ city, country, asn }, null, 2));
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }
