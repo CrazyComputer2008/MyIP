@@ -4,7 +4,8 @@ import {
   getMaxMindReaders,
   getMaxMindBuild,
   normalizeMaxMindLang,
-  formatMaxMindResult
+  formatMaxMindResult,
+  getMaxMindCountryRecord
 } from "./maxmind-r2.js";
 
 const MAX_IP_LENGTH = 45;
@@ -61,11 +62,16 @@ export default async (req, res) => {
 
     for (const ip of ips) {
       try {
+        const cityRecord = readers.city.get(ip);
+        const countryRecord = cityRecord?.country
+          ? null
+          : await getMaxMindCountryRecord(readers, ip);
         const data = formatMaxMindResult(
           ip,
           normalizedLang,
-          readers.city.get(ip),
-          readers.asn.get(ip)
+          cityRecord,
+          readers.asn.get(ip),
+          countryRecord
         );
         results.push(compactResult(ip, data));
       } catch (error) {
