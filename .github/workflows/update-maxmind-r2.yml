@@ -1,4 +1,4 @@
-name: Update MaxMind databases in Cloudflare R2
+name: Update IP datasets in Cloudflare R2
 
 on:
   schedule:
@@ -12,12 +12,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: myip-maxmind-r2-update
+  group: myip-r2-dataset-update
   cancel-in-progress: false
 
 jobs:
   update:
-    name: Download, validate and upload MaxMind databases
+    name: Refresh MaxMind and IEEE MAC datasets
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -36,8 +36,10 @@ jobs:
       - name: Validate Worker and updater syntax
         run: |
           node --check app/scripts/update-maxmind-r2.mjs
+          node --check app/scripts/update-ieee-oui-r2.mjs
           node --check app/workers/maxmind-r2.js
           node --check app/workers/bulk-lookup.js
+          node --check app/workers/mac-checker.js
 
       - name: Verify MaxMind License Key secret
         env:
@@ -67,3 +69,12 @@ jobs:
           # Required: official MaxMind GeoLite2-ASN download credential.
           MAXMIND_LICENSE_KEY: ${{ secrets.MAXMIND_LICENSE_KEY }}
         run: node scripts/update-maxmind-r2.mjs
+
+      - name: Update IEEE MAC registries in R2
+        working-directory: app
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: node scripts/update-ieee-oui-r2.mjs
