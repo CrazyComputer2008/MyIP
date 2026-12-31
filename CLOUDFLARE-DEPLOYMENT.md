@@ -45,6 +45,8 @@ Migrated to Workers:
 - `/api/ip2locationio`
 - `/api/maxmind` (requires both R2 objects)
 - `/api/bulk-lookup` (requires both R2 objects)
+- `/api/whois` (RDAP over HTTPS; raw WHOIS TCP port 43 fallback is unavailable in Workers)
+- `/api/dnsresolver` (DoH JSON providers only; UDP resolver queries are unavailable in Workers)
 - `/api/github-stars`
 - `/api/globalping-probes`
 - `/api/ooni-blocking`
