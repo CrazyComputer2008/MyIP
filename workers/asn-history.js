@@ -43,7 +43,7 @@ export default async (req, res) => {
       .filter(Boolean)
       .sort((a, b) => (b.lastSeen || "").localeCompare(a.lastSeen || ""));
     const max = history.reduce((value, row) => Math.max(value, row.peers), 0);
-    const names = await Promise.all([...new Set(history.map((row) => row.asn))]
+    const names = await Promise.all([...new Set(history.map((row) => row.asn))].slice(0, 30)
       .map(async (asn) => [asn, await resolveAsnOrgName(asn)]));
     const namesByAsn = Object.fromEntries(names);
     for (const row of history) {
