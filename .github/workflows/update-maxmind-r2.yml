@@ -35,6 +35,15 @@ jobs:
       - name: Validate updater syntax
         run: node --check app/scripts/update-maxmind-r2.mjs
 
+      - name: Verify MaxMind License Key secret
+        env:
+          MAXMIND_LICENSE_KEY: ${{ secrets.MAXMIND_LICENSE_KEY }}
+        run: |
+          if [ -z "$MAXMIND_LICENSE_KEY" ]; then
+            echo "::error::Add the repository Actions secret MAXMIND_LICENSE_KEY before running this workflow."
+            exit 1
+          fi
+
       - name: Install the MaxMind DB validator
         run: npm install --prefix "$RUNNER_TEMP/maxmind-validator" --no-save --no-package-lock maxmind@5.1.1
 
@@ -51,6 +60,6 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
           MAXMIND_RUNTIME_DIR: ${{ runner.temp }}/maxmind-validator
-          # Optional: set this GitHub Actions secret to update ASN from MaxMind too.
+          # Required: official MaxMind GeoLite2-ASN download credential.
           MAXMIND_LICENSE_KEY: ${{ secrets.MAXMIND_LICENSE_KEY }}
         run: node scripts/update-maxmind-r2.mjs
