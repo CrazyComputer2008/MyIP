@@ -21,7 +21,7 @@ const DAY = 24 * 60 * 60;
 app.disable("x-powered-by");
 app.use(express.json({ limit: "500kb" }));
 
-const siteUrl = (process.env.VITE_SITE_URL || "https://ip.qfj-homelab.net").replace(/\\/+$/, "");
+const siteUrl = (process.env.VITE_SITE_URL || "https://ip.qfj-homelab.net").replace(/\/+$/, "");
 setUpstreamUserAgent("MyIP/8.4.0/" + siteUrl);
 
 const allowedRefererHosts = new Set(
