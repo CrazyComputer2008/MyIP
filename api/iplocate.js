@@ -3,6 +3,7 @@
 // geo shape (plus an `extended` block) via the shared makeGeoHandler factory.
 
 import { makeGeoHandler } from '../server/geo-handler.js';
+import { pickRandomApiKey } from '../common/api-keys.js';
 import { anyOf, buildExtended, detectedCode } from '../server/source-extended.js';
 
 // Whether a key is set; /api/configs reports it as the `iplocate` flag.
@@ -11,9 +12,9 @@ export const isConfigured = () => Boolean(process.env.IPLOCATE_IO_API_KEY);
 const buildUrl = (req) => {
     const ipAddress = req.query.ip;
 
-    const keys = (process.env.IPLOCATE_IO_API_KEY).split(',');
-    const key = keys[Math.floor(Math.random() * keys.length)];
-    return `https://iplocate.io/api/lookup/${ipAddress}?apikey=${key}`;
+    const key = pickRandomApiKey(process.env.IPLOCATE_IO_API_KEY);
+    if (!key) throw new Error('IPLOCATE_IO_API_KEY_MISSING');
+    return `https://iplocate.io/api/lookup/${ipAddress}?apikey=${encodeURIComponent(key)}`;
 };
 
 // "AS64500" or a bare 64500 → "AS64500"; anything else → N/A.
