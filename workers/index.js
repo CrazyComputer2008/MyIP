@@ -5,6 +5,8 @@ import { isValidDomain, isValidIP, isUsablePublicIP } from "../common/valid-ip.j
 import { setUpstreamUserAgent } from "../common/fetch-with-timeout.js";
 import { lookupMaxMindR2, getMaxMindStorageStatus } from "./maxmind-r2.js";
 import bulkLookupHandler from "./bulk-lookup.js";
+import whoisHandler from "./whois.js";
+import dnsResolverHandler from "./dns-resolver.js";
 
 import ipLocateHandler from "../api/iplocate.js";
 import ipApiComHandler from "../api/ipapi-com.js";
@@ -129,6 +131,8 @@ app.get("/api/_worker/health", async (_req, res) => {
       "ip2locationio",
       "maxmind",
       "bulk-lookup",
+      "whois",
+      "dnsresolver",
       "github-stars",
       "globalping-probes",
       "ooni-blocking"
@@ -172,6 +176,8 @@ app.get("/api/maxmind", requirePublicIP, publicCache(DAY), async (req, res) => {
 });
 
 app.post("/api/bulk-lookup", bulkLookupHandler);
+app.get("/api/whois", publicCache(DAY), whoisHandler);
+app.get("/api/dnsresolver", dnsResolverHandler);
 
 app.get("/api/github-stars", publicCache(DAY), githubStarsHandler);
 app.get("/api/globalping-probes", publicCache(7 * DAY), globalpingProbesHandler);
