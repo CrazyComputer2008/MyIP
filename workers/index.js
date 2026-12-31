@@ -3,6 +3,8 @@ import { httpServerHandler } from "cloudflare:node";
 
 import { isValidDomain, isValidIP, isUsablePublicIP } from "../common/valid-ip.js";
 import { setUpstreamUserAgent } from "../common/fetch-with-timeout.js";
+import { lookupMaxMindR2 } from "./maxmind-r2.js";
+import bulkLookupHandler from "./bulk-lookup.js";
 
 import ipLocateHandler from "../api/iplocate.js";
 import ipApiComHandler from "../api/ipapi-com.js";
@@ -19,9 +21,7 @@ const DAY = 24 * 60 * 60;
 app.disable("x-powered-by");
 app.use(express.json({ limit: "500kb" }));
 
-// Use JSON logging in Workers. Pino's pretty transport is intended for
-// long-running Node.js processes and is not used in this runtime.
-const siteUrl = (process.env.VITE_SITE_URL || "https://ip.qfj-homelab.net").replace(/\/+$/, "");
+const siteUrl = (process.env.VITE_SITE_URL || "https://ip.qfj-homelab.net").replace(/\\/+$/, "");
 setUpstreamUserAgent("MyIP/8.4.0/" + siteUrl);
 
 const allowedRefererHosts = new Set(
@@ -95,8 +95,6 @@ const requireDomain = (req, res, next) => {
     return res.status(400).json({ error: "Invalid domain" });
   }
 
-  // Express 5 exposes req.query through a getter. Define an own property so
-  // downstream handlers receive the normalized hostname consistently.
   Object.defineProperty(req, "query", {
     value: { ...req.query, domain },
     configurable: true,
@@ -107,9 +105,8 @@ const requireDomain = (req, res, next) => {
   next();
 };
 
-// Common API headers and referer gate. Health remains available without a
-// Referer so deployments can be checked by monitoring.
 app.use("/api", noStore);
+
 app.get("/api/_worker/health", (_req, res) => {
   res.json({
     ok: true,
@@ -123,6 +120,8 @@ app.get("/api/_worker/health", (_req, res) => {
       "bigdatacloud",
       "ipapiis",
       "ip2locationio",
+      "maxmind",
+      "bulk-lookup",
       "github-stars",
       "globalping-probes",
       "ooni-blocking"
@@ -132,9 +131,6 @@ app.get("/api/_worker/health", (_req, res) => {
 
 app.use("/api", sameSiteReferer);
 
-// Feature flags reflect only routes available in this Worker build.
-// MaxMind and account/report features remain disabled until their adapters
-// and data stores have been migrated.
 app.get("/api/configs", publicCache(60 * 60), (_req, res) => {
   res.json({
     map: false,
@@ -150,30 +146,30 @@ app.get("/api/configs", publicCache(60 * 60), (_req, res) => {
   });
 });
 
-// IP geolocation providers. Key-free IP-API works without a secret;
-// other keyed providers are enabled by /api/configs when configured.
 app.get("/api/iplocate", requirePublicIP, publicCache(DAY), ipLocateHandler);
 app.get("/api/ipapicom", requirePublicIP, publicCache(DAY), ipApiComHandler);
 app.get("/api/bigdatacloud", requirePublicIP, publicCache(DAY), bigDataCloudHandler);
 app.get("/api/ipapiis", requirePublicIP, publicCache(DAY), ipApiIsHandler);
 app.get("/api/ip2locationio", requirePublicIP, publicCache(DAY), ip2LocationHandler);
 
-// Public upstream-backed tools.
+app.get("/api/maxmind", requirePublicIP, publicCache(DAY), async (req, res) => {
+  try {
+    res.json(await lookupMaxMindR2(req.query.ip, req.query.lang));
+  } catch (error) {
+    console.error("MyIP MaxMind Worker API error:", error);
+    res.status(error.statusCode || 503).json({
+      error: error.code || "MAXMIND_UNAVAILABLE",
+      message: error.message
+    });
+  }
+});
+
+app.post("/api/bulk-lookup", bulkLookupHandler);
+
 app.get("/api/github-stars", publicCache(DAY), githubStarsHandler);
 app.get("/api/globalping-probes", publicCache(7 * DAY), globalpingProbesHandler);
 app.get("/api/ooni-blocking", requireDomain, publicCache(DAY), ooniBlockingHandler);
 
-// Explicitly report local-dataset APIs as unavailable until R2/MMDB support
-// is added. Do not return fabricated or incomplete GeoIP data.
-app.get("/api/maxmind", (_req, res) => {
-  res.status(503).json({
-    error: "DATASET_NOT_MIGRATED",
-    message: "MaxMind datasets have not yet been connected to R2."
-  });
-});
-
-// All other backend routes remain visibly unavailable rather than returning
-// the SPA index.html or pretending that an unimplemented API succeeded.
 app.use("/api", (req, res) => {
   res.status(501).json({
     error: "API_NOT_MIGRATED",
