@@ -1166,7 +1166,8 @@
     "SecurityChecklist": "Guide to securing your digital life",
     "PersonaCheck": "Compare what sites see against the country you want to look local to",
     "IpBlocklist": "See whether an IP is on spam, abuse, proxy or VPN blocklists",
-    "CyberAtlas": "See which of the 16 Cyber Archetypes you are"
+    "CyberAtlas": "See which of the 16 Cyber Archetypes you are",
+    "RpkiCheck": "Validate an IP prefix and its BGP origin against RPKI"
   },
   "macchecker": {
     "Title": "MAC Lookup",
@@ -2543,5 +2544,29 @@
   },
   "cyberatlas": {
     "Title": "Cyber Archetype Atlas"
+  },
+  "rpkiCheck": {
+    "Title": "RPKI Route Origin Check",
+    "Note": "Check the BGP prefix covering a public IP address and validate each observed origin ASN against Route Origin Authorizations (ROAs). Data is provided by RIPEstat.",
+    "InputLabel": "Public IP address",
+    "Placeholder": "e.g. 1.1.1.1",
+    "Lookup": "Check RPKI",
+    "QueryIP": "Queried IP",
+    "Source": "RIPEstat source",
+    "Prefix": "Observed BGP prefix",
+    "NotRouted": "RIPEstat did not find an announced BGP route covering this address.",
+    "InvalidIP": "Enter a valid, globally routable IPv4 or IPv6 address.",
+    "FetchError": "The RPKI check could not be completed. Please try again.",
+    "Disclaimer": "RPKI status describes whether the observed route origin is authorised by published ROAs. It is not a complete assessment of network security or reachability.",
+    "ROAs": "Matching Route Origin Authorizations",
+    "NoROA": "No matching ROA was found for this origin.",
+    "Truncated": "Showing {shown} of {total} observed origin ASNs.",
+    "status": {
+      "valid": "Valid",
+      "invalid_asn": "Invalid origin ASN",
+      "invalid_length": "Invalid prefix length",
+      "unknown": "Unknown — no covering ROA",
+      "unavailable": "Validation unavailable"
+    }
   }
 }
