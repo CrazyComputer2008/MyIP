@@ -1167,7 +1167,9 @@
     "PersonaCheck": "Compare what sites see against the country you want to look local to",
     "IpBlocklist": "See whether an IP is on spam, abuse, proxy or VPN blocklists",
     "CyberAtlas": "See which of the 16 Cyber Archetypes you are",
-    "RpkiCheck": "Validate an IP prefix and its BGP origin against RPKI"
+    "RpkiCheck": "Validate an IP prefix and its BGP origin against RPKI",
+    "DomainSecurity": "Audit DNS records, DNSSEC and email authentication settings",
+    "IPv6Diagnostics": "Test your browser's native IPv4 and IPv6 connectivity"
   },
   "macchecker": {
     "Title": "MAC Lookup",
@@ -2567,6 +2569,72 @@
       "invalid_length": "Invalid prefix length",
       "unknown": "Unknown — no covering ROA",
       "unavailable": "Validation unavailable"
+    }
+  },
+  "domainSecurity": {
+    "Title": "Domain Security Audit",
+    "Note": "Check common DNS and email-security records for a domain. Lookups use Cloudflare's public DNS over HTTPS; no API key is required.",
+    "DomainLabel": "Domain name",
+    "DomainPlaceholder": "example.com",
+    "DkimSelectorLabel": "DKIM selector (optional)",
+    "DkimSelectorPlaceholder": "e.g. google, selector1",
+    "DkimSelectorHint": "DKIM selectors are chosen by your email provider. Enter a known selector to test its TXT record; leaving this blank skips DKIM.",
+    "Lookup": "Audit domain",
+    "InvalidDomain": "Enter a valid domain name.",
+    "InvalidSelector": "Enter a valid DKIM selector (letters, numbers, underscores or hyphens).",
+    "FetchError": "The domain audit could not be completed. Please try again.",
+    "Source": "DNS data source",
+    "DnsTitle": "DNS records",
+    "DnsNote": "A and AAAA show address records; NS, MX and CAA show delegation, mail routing and certificate-issuer restrictions.",
+    "MailTitle": "DNS and email security",
+    "MailNote": "Missing records are not always a vulnerability; requirements depend on how the domain is used.",
+    "NoRecords": "No records returned",
+    "RecordCount": "{count} records",
+    "Disclaimer": "This is a DNS configuration review, not a full penetration test. It checks published records and does not verify the contents of mail servers or whether a certificate authority will issue a certificate.",
+    "DmarcPolicy": "DMARC policy: {policy}",
+    "DkimSelectorUsed": "Checked selector: {selector}",
+    "DkimSelectorNeeded": "Enter a DKIM selector above to check a provider-specific record.",
+    "records": {
+      "A": "IPv4 (A)",
+      "AAAA": "IPv6 (AAAA)",
+      "NS": "Name servers (NS)",
+      "MX": "Mail exchangers (MX)",
+      "CAA": "Certificate authority restrictions (CAA)"
+    },
+    "mail": {
+      "spf": "SPF",
+      "dmarc": "DMARC",
+      "dkim": "DKIM",
+      "mtaSts": "MTA-STS",
+      "tlsRpt": "TLS reporting (TLS-RPT)"
+    },
+    "status": {
+      "validated": "DNSSEC validated",
+      "unsigned": "No DNSKEY record",
+      "unvalidated": "DNSSEC not confirmed",
+      "validation_error": "DNSSEC validation error",
+      "unavailable": "Could not check",
+      "present": "Record found",
+      "missing": "Record missing",
+      "multiple": "Multiple records found",
+      "notChecked": "Not checked"
+    }
+  },
+  "ipv6diag": {
+    "Title": "IPv4 / IPv6 Connectivity",
+    "Note": "Test from this browser, not from the MyIP server. Separate IPv4-only and IPv6-only requests show which network paths this device can currently use.",
+    "Run": "Run connectivity test",
+    "CheckedAt": "Checked at {time}",
+    "IPv4": "IPv4 connectivity",
+    "IPv6": "IPv6 connectivity",
+    "Latency": "Response time: {ms} ms",
+    "UnavailableDetail": "The request failed or timed out. IPv6 may be unavailable or filtered, but a browser extension, firewall or temporary service issue can also cause this result.",
+    "FetchError": "The tests could not be started.",
+    "Disclaimer": "Results describe this browser's current network path. A failed IPv6 probe is not conclusive proof that the local network has no IPv6. Test endpoint:",
+    "Source": "ipify",
+    "status": {
+      "available": "Available",
+      "notDetected": "Not detected"
     }
   }
 }
