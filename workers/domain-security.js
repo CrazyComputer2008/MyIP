@@ -138,7 +138,7 @@ export default async (req, res) => {
   const spf = classifyTxt(results.txt.records, /^v=spf1\b/i);
   const dmarc = classifyTxt(results.dmarc.records, /^v=DMARC1\b/i);
   const dkim = selector
-    ? classifyTxt(results.dkim.records, /^v=DKIM1\b/i)
+    ? classifyTxt(results.dkim.records, /(?:^|;)\\s*(?:v=DKIM1\\b|p=)/i)
     : { status: "not_checked", records: [] };
   const mtaSts = classifyTxt(results.mtaSts.records, /^v=STSv1\b/i);
   const tlsRpt = classifyTxt(results.tlsRpt.records, /^v=TLSRPTv1\b/i);
