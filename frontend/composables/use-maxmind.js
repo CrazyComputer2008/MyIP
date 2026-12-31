@@ -47,7 +47,7 @@ export function useMaxmind() {
     const { t } = useI18n();
 
     const lookupMaxmind = async (ip) => {
-        const source = store.ipDBs.find((s) => s.text === 'MaxMind');
+        const source = store.ipDBs.find((s) => s.text === 'IP2Location.io');
         if (!source) return null;
 
         const lang = store.lang;
