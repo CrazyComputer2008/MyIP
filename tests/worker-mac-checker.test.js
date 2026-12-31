@@ -7,6 +7,8 @@ import {
   parseCsv,
   parseRegistry,
   describeMac,
+  getOuiBlocks,
+  getOuiStorageStatus,
   handleMacChecker
 } from "../workers/mac-checker.js";
 
@@ -83,6 +85,38 @@ describe("Worker MAC checker", () => {
       assert.equal(res.statusCode, status);
       assert.equal(res.body.error, error);
     }
+  });
+
+  it("never downloads IEEE registries during a lookup; missing R2 snapshots fail read-only", async () => {
+    let fetchCalls = 0;
+    const bucket = { async get() { return null; } };
+
+    await assert.rejects(
+      getOuiBlocks(bucket, async () => {
+        fetchCalls++;
+        throw new Error("network fetch must not happen during a lookup");
+      }),
+      /snapshot is missing from R2/
+    );
+    assert.equal(fetchCalls, 0);
+  });
+
+  it("reports the latest scheduled IEEE refresh from the R2 status object", async () => {
+    const checkedAt = "2026-12-31T08:00:00.000Z";
+    const bucket = {
+      async head(key) {
+        if (key === "oui-registry-status.json") {
+          return { customMetadata: { lastchecked: checkedAt, updatedregistries: "MA-L,CID" } };
+        }
+        return OUI_REGISTRIES.some((item) => item.file === key) ? {} : null;
+      }
+    };
+
+    const status = await getOuiStorageStatus(bucket);
+    assert.equal(status.ready, true);
+    assert.equal(status.files, 5);
+    assert.equal(status.checkedAt, checkedAt);
+    assert.deepEqual(status.changedRegistries, ["MA-L", "CID"]);
   });
 
   it("reads all five validated IEEE snapshots from R2 and answers a MAC query", async () => {
