@@ -3,7 +3,6 @@ import { httpServerHandler } from "cloudflare:node";
 
 import { isValidDomain, isValidIP, isUsablePublicIP } from "../common/valid-ip.js";
 import { setUpstreamUserAgent } from "../common/fetch-with-timeout.js";
-import { lookupMaxMindR2, getMaxMindStorageStatus } from "./maxmind-r2.js";
 import bulkLookupHandler from "./bulk-lookup.js";
 import whoisHandler from "./whois.js";
 import dnsResolverHandler from "./dns-resolver.js";
@@ -111,19 +110,17 @@ const requireDomain = (req, res, next) => {
 
 app.use("/api", noStore);
 
-app.get("/api/_worker/health", async (_req, res) => {
-  let maxmindR2;
-  try {
-    maxmindR2 = await getMaxMindStorageStatus();
-  } catch (error) {
-    maxmindR2 = { configured: true, ready: false, error: error.message };
-  }
+app.get("/api/_worker/health", (_req, res) => {
   res.json({
     ok: true,
     service: "myip",
     runtime: "cloudflare-workers",
     version: "8.4.0",
-    maxmindR2,
+    bulkLookup: {
+      provider: "ip2locationio",
+      configured: Boolean(process.env.IP2LOCATION_API_KEY),
+      maxIpsPerRequest: 40
+    },
     migratedApis: [
       "configs",
       "iplocate",
@@ -131,7 +128,6 @@ app.get("/api/_worker/health", async (_req, res) => {
       "bigdatacloud",
       "ipapiis",
       "ip2locationio",
-      "maxmind",
       "bulk-lookup",
       "whois",
       "dnsresolver",
@@ -157,7 +153,7 @@ app.get("/api/configs", publicCache(60 * 60), (_req, res) => {
     cloudFlare: false,
     reportSharing: false,
     userStorage: false,
-    bulkLookupSource: "maxmind"
+    bulkLookupSource: "ip2locationio"
   });
 });
 
@@ -168,18 +164,6 @@ app.get("/api/ipapiis", requirePublicIP, publicCache(DAY), ipApiIsHandler);
 app.get("/api/ip2locationio", requirePublicIP, publicCache(DAY), ip2LocationHandler);
 app.get("/api/ipchecking", requirePublicIP, ipCheckingHandler);
 app.get("/api/ipblocklist", requirePublicIP, ipBlocklistHandler);
-
-app.get("/api/maxmind", requirePublicIP, publicCache(DAY), async (req, res) => {
-  try {
-    res.json(await lookupMaxMindR2(req.query.ip, req.query.lang));
-  } catch (error) {
-    console.error("MyIP MaxMind Worker API error:", error);
-    res.status(error.statusCode || 503).json({
-      error: error.code || "MAXMIND_UNAVAILABLE",
-      message: error.message
-    });
-  }
-});
 
 app.post("/api/bulk-lookup", bulkLookupHandler);
 app.get("/api/whois", publicCache(DAY), whoisHandler);
