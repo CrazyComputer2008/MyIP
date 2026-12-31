@@ -41,6 +41,14 @@ The Worker lazily loads both databases and caches parsed readers per isolate for
 
 **Worker memory consideration:** Cloudflare Workers have a 128 MiB memory limit per isolate. The reader loads the two database files into memory, so use the GeoLite2 City and ASN databases (not larger GeoIP2 commercial databases) and monitor Worker Metrics after the first lookup. Large database files or concurrent runtime overhead can cause resource-limit errors.
 
+## IEEE MAC address lookup
+
+The Worker serves `GET /api/macchecker?mac=` using the same five IEEE registries as the Node deployment: MA-L, MA-M, MA-S, IAB and CID. The Worker implementation stores the CSV snapshots in the existing private `MYIP_DATASETS` R2 bucket, alongside (not replacing) the two MaxMind database objects.
+
+On the first MAC lookup, the Worker downloads the five official CSV files from `standards-oui.ieee.org`, validates their headers, assignment formats and minimum row counts, then stores them in R2. The parsed registry is cached in the Worker isolate for six hours; R2 snapshots are refreshed after 24 hours. If IEEE is temporarily unavailable, the last complete validated R2 snapshot continues to serve. No separate API key or additional R2 bucket is required.
+
+The answer preserves the Node endpoint's response fields, longest-assignment matching, country extraction, multicast/local/randomized-address flags, and `found: false` behavior for unassigned addresses. The health endpoint reports the number of IEEE registry files present under `datasets.oui`.
+
 ## Bulk IP Lookup
 
 Bulk IP Lookup uses the same R2-backed MaxMind City and ASN databases. Each request accepts up to 40 IPs; the frontend splits larger runs into sequential requests. The 40-IP limit is a request-size guard, not a provider API quota. Bulk lookups do not consume IP2Location.io queries.
