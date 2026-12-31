@@ -10,7 +10,7 @@ export const isConfigured = () => Boolean(getIpInfoKeys());
 
 const asnAndOrg = (value) => {
   if (typeof value !== "string") return { asn: "N/A", org: "N/A" };
-  const match = /^(AS[0-9]+)[ \\t]*(.*)$/i.exec(value.trim());
+  const match = /^(AS[0-9]+)[ ]*(.*)$/i.exec(value.trim());
   return match
     ? { asn: match[1].toUpperCase(), org: match[2] || "N/A" }
     : { asn: "N/A", org: value.trim() || "N/A" };
@@ -38,7 +38,7 @@ const buildUrl = (req) => {
   if (!token) throw new Error("IPINFO_API_KEY_MISSING");
   const url = new URL("https://ipinfo.io/" + encodeURIComponent(req.query.ip) + "/json");
   url.searchParams.set("token", token);
-  return url;
+  return url.toString();
 };
 
 export default makeGeoHandler({
