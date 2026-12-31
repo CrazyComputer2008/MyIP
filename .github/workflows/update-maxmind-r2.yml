@@ -33,8 +33,11 @@ jobs:
         with:
           node-version: "26"
 
-      - name: Validate updater syntax
-        run: node --check app/scripts/update-maxmind-r2.mjs
+      - name: Validate Worker and updater syntax
+        run: |
+          node --check app/scripts/update-maxmind-r2.mjs
+          node --check app/workers/maxmind-r2.js
+          node --check app/workers/bulk-lookup.js
 
       - name: Verify MaxMind License Key secret
         env:
