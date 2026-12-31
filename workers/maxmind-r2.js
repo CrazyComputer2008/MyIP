@@ -128,3 +128,27 @@ export async function lookupMaxMindR2(ip, lang) {
     readers.asn.get(ip)
   );
 }
+
+
+/**
+ * Lightweight readiness check: inspect object metadata only, without
+ * downloading or parsing either database.
+ */
+export async function getMaxMindStorageStatus() {
+  const bucket = env.MYIP_DATASETS;
+  if (!bucket) {
+    return { configured: false, ready: false, reason: "R2 binding MYIP_DATASETS is missing" };
+  }
+
+  const [city, asn] = await Promise.all([
+    bucket.head(MAXMIND_CITY_OBJECT),
+    bucket.head(MAXMIND_ASN_OBJECT)
+  ]);
+
+  return {
+    configured: true,
+    ready: Boolean(city && asn),
+    city: city ? { exists: true, size: city.size } : { exists: false },
+    asn: asn ? { exists: true, size: asn.size } : { exists: false }
+  };
+}
