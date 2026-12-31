@@ -1169,7 +1169,8 @@
     "CyberAtlas": "看看你是 16 个赛博人格中的哪一个",
     "RpkiCheck": "检查 IP 所属 BGP 前缀及起源 ASN 的 RPKI 授权状态",
     "DomainSecurity": "检查 DNS 记录、DNSSEC 和邮件身份验证配置",
-    "IPv6Diagnostics": "从当前浏览器检测 IPv4 与 IPv6 连通性"
+    "IPv6Diagnostics": "从当前浏览器检测 IPv4 与 IPv6 连通性",
+    "TorExitCheck": "检查公网 IPv4 是否属于 Tor 出口中继"
   },
   "macchecker": {
     "Title": "MAC 地址查询",
@@ -2635,6 +2636,23 @@
     "status": {
       "available": "可用",
       "notDetected": "未检测到"
+    }
+  },
+  "torCheck": {
+    "Title": "Tor 出口节点检查",
+    "Note": "使用 Tor Project 的 DNS 出口名单（TorDNSEL）检查公网 IPv4 地址。查询经由公共 DNS over HTTPS 完成，无需 API Key。",
+    "InputLabel": "公网 IPv4 地址",
+    "Lookup": "检查 Tor 出口名单",
+    "QueryIP": "查询 IP",
+    "InvalidIP": "请输入全球可路由的 IPv4 地址。此 TorDNSEL 查询不支持 IPv6。",
+    "FetchError": "暂时无法查询 Tor 出口名单，请稍后重试。",
+    "Fingerprints": "中继指纹",
+    "CheckedAt": "检查时间：{time}",
+    "Source": "Tor Project 数据来源",
+    "Disclaimer": "命中表示该地址曾被观测为 Tor 出口中继。未命中只表示查询时不在名单中，不能据此排除 VPN、桥接节点或其他代理服务。",
+    "status": {
+      "listed": "已列入 Tor 出口名单",
+      "not_listed": "未列入 Tor 出口名单"
     }
   }
 }
