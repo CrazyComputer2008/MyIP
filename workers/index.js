@@ -12,7 +12,6 @@ import dnsResolverHandler from "./dns-resolver.js";
 
 import ipLocateHandler from "../api/iplocate.js";
 import ipInfoHandler from "../api/ipinfo.js";
-import ipInfoHandler from "../api/ipinfo.js";
 import ipApiComHandler from "../api/ipapi-com.js";
 import bigDataCloudHandler from "../api/bigdatacloud.js";
 import ipApiIsHandler from "../api/ipapi-is.js";
@@ -176,7 +175,6 @@ app.get("/api/configs", publicCache(60 * 60), async (_req, res) => {
     maxmind: Boolean(maxmindStatus.ready),
     iplocate: Boolean(process.env.IPLOCATE_IO_API_KEY),
     ipinfo: Boolean(process.env.IPINFO_API_KEY || process.env.IPINFO_API_TOKEN),
-    ipinfo: Boolean(process.env.IPINFO_API_KEY || process.env.IPINFO_API_TOKEN),
     bigdatacloud: Boolean(process.env.BIGDATACLOUD_API_KEY),
     ipapiis: Boolean(process.env.IPAPIIS_API_KEY),
     ip2locationio: Boolean(process.env.IP2LOCATION_API_KEY),
@@ -189,7 +187,6 @@ app.get("/api/configs", publicCache(60 * 60), async (_req, res) => {
 });
 
 app.get("/api/iplocate", requirePublicIP, publicCache(DAY), ipLocateHandler);
-app.get("/api/ipinfo", requirePublicIP, publicCache(DAY), ipInfoHandler);
 app.get("/api/ipinfo", requirePublicIP, publicCache(DAY), ipInfoHandler);
 app.get("/api/ipapicom", requirePublicIP, publicCache(DAY), ipApiComHandler);
 app.get("/api/bigdatacloud", requirePublicIP, publicCache(DAY), bigDataCloudHandler);
@@ -226,7 +223,7 @@ const requireValidPrefix = (req, res, next) => {
 };
 
 app.get("/api/cfradar", cfRadarHandler);
-app.get("/api/asn-profile", requireValidASN, publicCache(24 * 60 * 60), asnProfileHandler);
+app.get("/api/asn-profile", requireValidASN, asnProfileHandler);
 app.get("/api/asn-history", requireValidPrefix, asnHistoryHandler);
 app.get("/api/asn-connectivity", requireValidASN, asnConnectivityHandler);
 app.get("/api/map", googleMapHandler);
