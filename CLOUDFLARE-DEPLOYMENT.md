@@ -49,6 +49,54 @@ On the first MAC lookup, the Worker downloads the five official CSV files from `
 
 The answer preserves the Node endpoint's response fields, longest-assignment matching, country extraction, multicast/local/randomized-address flags, and `found: false` behavior for unassigned addresses. The health endpoint reports the number of IEEE registry files present under `datasets.oui`.
 
+## Automatic MaxMind database updates
+
+MaxMind data is stored in the existing private R2 bucket `myip-datasets` under the same object keys used by the Worker:
+
+- `GeoLite2-City.mmdb`
+- `GeoLite2-ASN.mmdb`
+
+### City source
+
+The City database is downloaded from the `wp-statistics/GeoLite2-City` GitHub repository, pinned to the latest `master` commit at update time:
+
+`https://github.com/wp-statistics/GeoLite2-City`
+
+The updater downloads the repository's `GeoLite2-City.mmdb.gz`, decompresses it on a GitHub-hosted runner, validates the MaxMind database type and build epoch, and uploads the uncompressed `.mmdb` to R2. It does not download or decompress the 25+ MB archive inside the Worker.
+
+The upstream repository updates on Tuesday and Friday at 06:00 UTC. This project checks it at 08:00 UTC on those days. The workflow is also manually runnable from GitHub Actions.
+
+### ASN source
+
+The existing ASN object is preserved by default. To automate ASN updates as well, add a GitHub Actions secret named `MAXMIND_LICENSE_KEY`; the same updater then downloads GeoLite2-ASN from MaxMind's official download endpoint, validates it, and replaces `GeoLite2-ASN.mmdb`. Without that optional secret, only City is refreshed and the current ASN database remains untouched. The similarly named `wp-statistics/GeoLite2-ASN` repository is not used because its published README is stale (last updated 2024-07-29).
+
+### One-time GitHub Actions setup
+
+The scheduled workflow must live on the repository's default branch (`main`) because GitHub scheduled workflows run from the default branch. Only the workflow file is added to `main`; the Worker source, updater script, and production deployment remain on `cloudflare`. Cloudflare Workers Builds continues to deploy only the `cloudflare` branch.
+
+In **GitHub → CrazyComputer2008/MyIP → Settings → Secrets and variables → Actions**, create:
+
+Repository variable:
+
+- `CLOUDFLARE_ACCOUNT_ID` — the Cloudflare account ID that owns `myip-datasets`.
+
+Repository secrets:
+
+- `R2_ACCESS_KEY_ID` — the Access Key ID from a Cloudflare R2 S3 API token.
+- `R2_SECRET_ACCESS_KEY` — the matching Secret Access Key.
+
+Create the R2 token in **Cloudflare Dashboard → R2 → Manage R2 API Tokens** with **Object Read & Write** permission scoped to the `myip-datasets` bucket only. These are S3 API credentials, not the regular Cloudflare API Token used for Radar/KV.
+
+Optional repository secret:
+
+- `MAXMIND_LICENSE_KEY` — enables the additional official GeoLite2-ASN refresh.
+
+The updater runs on GitHub-hosted runners, so gzip decompression and database validation do not consume Worker CPU time. It writes only the validated database objects to R2. Existing Worker readers keep serving their cached database for up to one hour, then load the newly uploaded object on the next lookup. R2 object metadata records the source commit, MaxMind build epoch, and SHA-256; `/api/_worker/health` exposes this metadata under `datasets.maxmind.city` and `datasets.maxmind.asn`.
+
+### License and attribution
+
+The `wp-statistics/GeoLite2-City` repository identifies the included data as MaxMind GeoLite2 data, under the GeoLite End User License Agreement incorporating CC BY-SA 4.0. Preserve the MaxMind attribution and comply with the GeoLite EULA and CC BY-SA 4.0 terms when redistributing or using the database.
+
 ## Bulk IP Lookup
 
 Bulk IP Lookup uses the same R2-backed MaxMind City and ASN databases. Each request accepts up to 40 IPs; the frontend splits larger runs into sequential requests. The 40-IP limit is a request-size guard, not a provider API quota. Bulk lookups do not consume IP2Location.io queries.
