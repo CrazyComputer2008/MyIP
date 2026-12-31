@@ -5,6 +5,7 @@ import { matchLocale } from "../common/locale-registry.js";
 
 export const MAXMIND_CITY_OBJECT = "GeoLite2-City.mmdb";
 export const MAXMIND_ASN_OBJECT = "GeoLite2-ASN.mmdb";
+export const MAXMIND_COUNTRY_OBJECT = "GeoLite2-Country.mmdb";
 
 const SUPPORTED_LANGS = ["de", "en", "es", "fr", "ja", "pt-BR", "ru", "zh-CN"];
 const CACHE_TTL_MS = 60 * 60 * 1000;
@@ -25,9 +26,10 @@ export function normalizeMaxMindLang(tag) {
 }
 
 async function loadReaders(bucket) {
-  const [cityObject, asnObject] = await Promise.all([
+  const [cityObject, asnObject, countryObject] = await Promise.all([
     bucket.get(MAXMIND_CITY_OBJECT),
-    bucket.get(MAXMIND_ASN_OBJECT)
+    bucket.get(MAXMIND_ASN_OBJECT),
+    bucket.get(MAXMIND_COUNTRY_OBJECT)
   ]);
 
   if (!cityObject || !asnObject) {
@@ -37,7 +39,7 @@ async function loadReaders(bucket) {
     ].filter(Boolean).join(", ");
     throw unavailable(
       "MAXMIND_OBJECT_MISSING",
-      "MaxMind database object(s) missing from R2: " + missing
+      "Required MaxMind database object(s) missing from R2: " + missing
     );
   }
 
@@ -49,16 +51,42 @@ async function loadReaders(bucket) {
 
     return {
       city: new Reader(Buffer.from(cityBytes)),
-      asn: new Reader(Buffer.from(asnBytes))
+      asn: new Reader(Buffer.from(asnBytes)),
+      // Country data is optional and loaded lazily only if the City record
+      // does not contain a country. This avoids permanently adding another
+      // MMDB reader to the normal lookup memory footprint.
+      countryObject: countryObject || null,
+      countryReaderPromise: null
     };
   } catch (cause) {
     const error = unavailable(
       "MAXMIND_DATABASE_INVALID",
-      "Could not open the MaxMind databases stored in R2."
+      "Could not open the required MaxMind databases stored in R2."
     );
     error.cause = cause;
     throw error;
   }
+}
+
+async function getCountryReader(readers) {
+  if (!readers?.countryObject) return null;
+  if (!readers.countryReaderPromise) {
+    const promise = readers.countryObject.arrayBuffer().then((bytes) => {
+      const reader = new Reader(Buffer.from(bytes));
+      const databaseType = reader?.metadata?.databaseType;
+      if (databaseType !== "GeoLite2-Country") {
+        throw new Error("R2 Country object is not a GeoLite2-Country database");
+      }
+      return reader;
+    });
+    readers.countryReaderPromise = promise;
+    promise.catch(() => {
+      if (readers.countryReaderPromise === promise) {
+        readers.countryReaderPromise = null;
+      }
+    });
+  }
+  return readers.countryReaderPromise;
 }
 
 /**
@@ -98,18 +126,20 @@ export function getMaxMindBuild(readers) {
     : null;
 }
 
-export function formatMaxMindResult(ip, lang, cityRecord, asnRecord) {
+export function formatMaxMindResult(ip, lang, cityRecord, asnRecord, countryRecord = null) {
   const city = cityRecord || {};
   const asn = asnRecord || {};
+  const countryFallback = countryRecord?.country || countryRecord?.registered_country || null;
+  const country = city.country || countryFallback;
   const localized = (names) => names?.[lang] || names?.en || "N/A";
 
   return {
     ip,
     city: city.city ? localized(city.city.names) : "N/A",
     region: city.subdivisions?.[0] ? localized(city.subdivisions[0].names) : "N/A",
-    country: city.country ? city.country.iso_code : "N/A",
-    country_name: city.country ? localized(city.country.names) : "N/A",
-    country_code: city.country ? city.country.iso_code : "N/A",
+    country: country ? country.iso_code : "N/A",
+    country_name: country ? localized(country.names) : "N/A",
+    country_code: country ? country.iso_code : "N/A",
     latitude: city.location ? city.location.latitude : "N/A",
     longitude: city.location ? city.location.longitude : "N/A",
     asn: asn.autonomous_system_number ? `AS${asn.autonomous_system_number}` : "N/A",
@@ -120,12 +150,26 @@ export function formatMaxMindResult(ip, lang, cityRecord, asnRecord) {
 export async function lookupMaxMindR2(ip, lang) {
   const readers = await getMaxMindReaders();
   const normalizedLang = normalizeMaxMindLang(lang);
+  const cityRecord = readers.city.get(ip);
+  let countryRecord = null;
+
+  // GeoLite2-City already contains country data for normal records. Consult
+  // the standalone Country edition only when the City record has no country.
+  if (!cityRecord?.country && readers.countryObject) {
+    try {
+      const countryReader = await getCountryReader(readers);
+      countryRecord = countryReader?.get(ip) || null;
+    } catch (error) {
+      console.warn("MyIP optional MaxMind Country fallback unavailable:", error.message);
+    }
+  }
 
   return formatMaxMindResult(
     ip,
     normalizedLang,
-    readers.city.get(ip),
-    readers.asn.get(ip)
+    cityRecord,
+    readers.asn.get(ip),
+    countryRecord
   );
 }
 
@@ -139,9 +183,10 @@ export async function getMaxMindStorageStatus() {
     return { configured: false, ready: false, reason: "R2 binding MYIP_DATASETS is missing" };
   }
 
-  const [city, asn] = await Promise.all([
+  const [city, asn, country] = await Promise.all([
     bucket.head(MAXMIND_CITY_OBJECT),
-    bucket.head(MAXMIND_ASN_OBJECT)
+    bucket.head(MAXMIND_ASN_OBJECT),
+    bucket.head(MAXMIND_COUNTRY_OBJECT)
   ]);
 
   const describeObject = (object) => {
@@ -162,6 +207,8 @@ export async function getMaxMindStorageStatus() {
     configured: true,
     ready: Boolean(city && asn),
     city: describeObject(city),
-    asn: describeObject(asn)
+    country: describeObject(country),
+    asn: describeObject(asn),
+    countryFallbackReady: Boolean(country)
   };
 }
