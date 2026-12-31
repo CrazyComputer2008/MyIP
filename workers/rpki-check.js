@@ -6,7 +6,7 @@ const VALID_RPKI_STATES = new Set(["valid", "invalid_asn", "invalid_length", "un
 
 export const normalizeASN = (value) => {
   if (typeof value !== "string" && typeof value !== "number") return null;
-  const match = /^AS?(\\d+)$/i.exec(String(value).trim());
+  const match = /^(?:AS)?(\d+)$/i.exec(String(value).trim());
   if (!match) return null;
   const number = Number(match[1]);
   return Number.isSafeInteger(number) && number > 0 && number <= 4294967295
