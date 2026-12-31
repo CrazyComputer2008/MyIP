@@ -1,5 +1,6 @@
 import { normalizeMacQuery, MAC_HEX_LENGTH } from "../common/mac-input.js";
 
+const IEEE_BASE = "https://standards-oui.ieee.org";
 const MEMORY_CACHE_MS = 6 * 60 * 60 * 1000;
 
 export const OUI_REGISTRIES = [
