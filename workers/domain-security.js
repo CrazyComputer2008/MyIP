@@ -13,7 +13,11 @@ const cleanRecord = (record) => ({
 
 export const normalizeTxt = (records) => (Array.isArray(records) ? records : [])
   .filter((record) => typeof record?.data === "string")
-  .map((record) => record.data.replace(/^"|"$/g, "").replace(/"\s+"/g, "").trim())
+  .map((record) => {
+    const raw = record.data.trim();
+    const chunks = [...raw.matchAll(/"((?:\\.|[^"])*)"/g)].map((match) => match[1]);
+    return (chunks.length ? chunks.join("") : raw).trim();
+  })
   .filter(Boolean);
 
 export const classifyTxt = (records, pattern) => {
