@@ -106,7 +106,7 @@ describe("Worker MAC checker", () => {
     const bucket = {
       async head(key) {
         if (key === "oui-registry-status.json") {
-          return { customMetadata: { lastchecked: checkedAt, updatedregistries: "MA-L,CID" } };
+          return { customMetadata: { lastchecked: checkedAt, updatedregistries: "MA-L;CID" } };
         }
         return OUI_REGISTRIES.some((item) => item.file === key) ? {} : null;
       }
