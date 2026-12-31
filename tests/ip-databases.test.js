@@ -121,6 +121,7 @@ describe('applyConfigAvailability()', () => {
     for (const id of [3]) {
       assert.equal(allOff.find((db) => db.id === id).enabled, true, `id ${id} must stay enabled`);
     }
+    assert.equal(allOff.find((db) => db.id === 6).enabled, false, 'MaxMind stays disabled until its R2 files are ready');
   });
 
   it('returns fresh entries without mutating the input', () => {
