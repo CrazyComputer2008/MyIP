@@ -18,9 +18,13 @@ Upload the two uncompressed MaxMind database files to the bucket root, using the
 - `GeoLite2-City.mmdb`
 - `GeoLite2-ASN.mmdb`
 
-The files must be the actual binary `.mmdb` files, not the downloaded `.tar.gz` archives. Obtain GeoLite2 files through your MaxMind account and comply with MaxMind's license and attribution requirements.
+The files must be the actual binary `.mmdb` files, not the downloaded `.tar.gz` archives. Obtain GeoLite2 files through a free MaxMind account: https://www.maxmind.com/en/geolite2/signup. In the account portal, download the binary MMDB versions of GeoLite2 City and GeoLite2 ASN, then extract the `.mmdb` files before uploading. Review the current GeoLite EULA and attribution requirements before publishing results.
+
+MaxMind says GeoLite users must keep their data up-to-date and delete databases within 30 days of a new release. This first R2 version uses manual uploads; a scheduled authenticated updater is a separate follow-up task. Do not leave the same database version in place indefinitely.
 
 The Worker caches parsed readers in each isolate for up to one hour. Replacing either R2 object therefore takes effect within at most one hour in an active isolate, without a code redeployment.
+
+After deployment, `/api/_worker/health` reports `maxmindR2.configured`, `maxmindR2.ready`, and the presence and byte size of each object. This check uses R2 object metadata only; the first MaxMind lookup additionally validates that both MMDB files can be parsed.
 
 ## Runtime secrets
 
