@@ -1,6 +1,7 @@
 import { fetchAsnNeighbours, resolveAsnOrgName } from "./ripestat.js";
 
-// Keep name-enrichment subrequests well below the Workers Free per-invocation budget.\nconst MAX_NEIGHBOURS = 24;
+// Keep name-enrichment subrequests well below the Workers Free per-invocation budget.
+const MAX_NEIGHBOURS = 24;
 const numberOrZero = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
 
 export const getAsnConnectivity = async (asn) => {
