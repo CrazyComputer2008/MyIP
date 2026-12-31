@@ -49,11 +49,58 @@ Add `IPCHECKING_API_ENDPOINT` as a plain-text variable containing the base URL s
 
 MaxMind itself does not need a Worker API key when using the R2-backed GeoLite2 files. Do not commit secret values to Git or expose them in the frontend.
 
+## Optional API keys and original MyIP features
+
+All provider credentials are read only by the Worker. `/api/configs` returns boolean capability flags; it never returns a token value. The endpoint is cached for one hour, so allow up to one hour for a changed flag to appear at the edge.
+
+### IP geolocation providers
+
+- `IPLOCATE_IO_API_KEY` — existing IPLocate.io source retained for deployments that use it.
+- `IPINFO_API_KEY` — IPinfo.io source added to the original IP-source picker. Legacy `IPINFO_API_TOKEN` remains a fallback. Multiple tokens may be comma-separated and are rotated per request. Without a token the API can still make an unkeyed lookup, but the picker keeps IPinfo disabled.
+- `IPAPIIS_API_KEY` — IPAPI.is.
+- `IP2LOCATION_API_KEY` — IP2Location.io.
+- `BIGDATACLOUD_API_KEY` — BigDataCloud.
+
+The IPAPI.is, IP2Location.io, BigDataCloud, and IPLocate.io sources remain separate from MaxMind. Existing numeric IP-source IDs are preserved; IPinfo is appended as a new source.
+
+### Google Static Maps
+
+Set `GOOGLE_MAP_API_KEY` to enable the map button in IP detail cards. Multiple comma-separated keys are supported and rotated per request. Enable Google Maps Static API and billing for the Google Cloud project. The key is used only in the Worker proxy; it is not returned to the browser. Without it, `/api/configs` returns `map: false` and the map button stays hidden.
+
+### Cloudflare Radar and ASN tools
+
+Set `CLOUDFLARE_API_KEY` (legacy alias `CLOUDFLARE_API` is also accepted) to enable:
+
+- ASN Info panel via `/api/cfradar?view=asn`.
+- ASN Profile via `/api/asn-profile`.
+- BGP prefixes and country footprint via `/api/cfradar?view=bgp-prefixes`.
+- Country online-activity heatmap via `/api/cfradar?view=country-traffic`.
+- Earth Online outage / anomaly / BGP-hijack feed via `/api/cfradar?view=outages`.
+
+Create a Cloudflare API Token with **Account → Radar → Read** permission. The `cloudFlare` flag is enabled only when the token is present. The Worker queries Radar directly and applies per-view edge cache lifetimes; Radar responses never expose the token.
+
+The original ASN Profile composition is partially degraded in this Worker deployment when the Node-only CAIDA/PeeringDB filesystem snapshots are not available. Radar summaries, BGP prefixes, country shares (using the existing MaxMind R2 City database), RDAP registration, ASRank, and RIPEstat neighbour data are queried by the Worker. PeeringDB and IPCheck.ing reputation sections remain omitted until their original local/private data dependencies are migrated. ASN Connectivity is served from RIPEstat's observed ASN-neighbour data in this Worker; it is not the same multi-hop CAIDA snapshot topology used by the Node deployment.
+
+### Shareable diagnostic reports
+
+Report sharing is enabled only when all three variables are present:
+
+- `CLOUDFLARE_API_KEY` (or legacy `CLOUDFLARE_API`)
+- `CLOUDFLARE_ACCOUNT_ID`
+- `CLOUDFLARE_KV_NAMESPACE_ID` — the hexadecimal namespace ID, not the namespace name.
+
+Create a Workers KV namespace, then grant the same Cloudflare API Token **Workers KV Storage → Edit** in addition to Radar Read. The Worker uses the Cloudflare KV REST API; no extra Wrangler KV binding is needed. With any variable missing, `reportSharing: false`, POST/GET report endpoints answer 503, and the share-link UI remains hidden. Reports are schema-validated, use 22-character random IDs, and expire according to the selected TTL. Read/write responses are not edge-cached. The report endpoints do not have a dedicated rate limiter; use an account-level or Cloudflare edge rate limit before exposing sharing widely.
+
+### RIPEstat source identifier
+
+`RIPESTAT_SOURCE_APP` is not a secret and does not need registration. It is sent as the `sourceapp` parameter on RIPEstat calls. The Worker defaults to `myip`; you can override it with a deployment-specific identifier. ASN History and ASN Connectivity still work without it.
+
 ## Current Worker API coverage
 
 Migrated to Workers:
 
 - `/api/configs`
+- `/api/ipinfo` (IPinfo.io; `IPINFO_API_KEY` or legacy `IPINFO_API_TOKEN`)
 - `/api/iplocate`
 - `/api/ipapicom`
 - `/api/bigdatacloud`
@@ -68,6 +115,12 @@ Migrated to Workers:
 - `/api/github-stars`
 - `/api/globalping-probes`
 - `/api/ooni-blocking`
+- `/api/map` (Google Static Maps; `GOOGLE_MAP_API_KEY`)
+- `/api/cfradar` (Cloudflare Radar; `CLOUDFLARE_API_KEY`)
+- `/api/asn-profile` (Radar + RDAP + ASRank + RIPEstat; see partial-source note above)
+- `/api/asn-history` (RIPEstat routing history)
+- `/api/asn-connectivity` (RIPEstat ASN neighbours in this Worker deployment)
+- `/api/report` and `/api/report/:id` (Cloudflare KV; requires Cloudflare token, Account ID and KV Namespace ID)
 - `/api/_worker/health`
 
 Other APIs remain explicitly unavailable until migrated. Health confirms Worker and R2 dataset readiness; it does not validate provider API credentials or MaxMind licensing.
