@@ -628,7 +628,7 @@ describe('use-bulk-lookup — composable', () => {
 
     it('a failure mid-run keeps what landed and parks the rest; continue finishes it', async () => {
         const calls = [];
-        const lookup = useBulkLookup({ storage: memoryStorage(), fetcher: failingFetch(calls, { 3: 429, 4: new TypeError('Failed to fetch') }) });
+        const lookup = useBulkLookup({ storage: memoryStorage(), fetcher: failingFetch(calls, { 4: 429, 5: new TypeError('Failed to fetch') }) });
         const fresh = manyIps(90).map((e, i) => ({ ...e, count: (i % 3) + 1 }));
         await lookup.run([{ ip: '1.1.1.1', count: 1 }], 'en');
 
