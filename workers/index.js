@@ -2,6 +2,8 @@ import express from "express";
 import { httpServerHandler } from "cloudflare:node";
 
 import { isValidDomain, isValidIP, isUsablePublicIP } from "../common/valid-ip.js";
+import { isValidBgpPrefix } from "../common/bgp-prefix.js";
+import { parseAsnInput } from "../common/asn-input.js";
 import { setUpstreamUserAgent } from "../common/fetch-with-timeout.js";
 import bulkLookupHandler from "./bulk-lookup.js";
 import { lookupMaxMindR2, getMaxMindStorageStatus } from "./maxmind-r2.js";
@@ -9,6 +11,7 @@ import whoisHandler from "./whois.js";
 import dnsResolverHandler from "./dns-resolver.js";
 
 import ipLocateHandler from "../api/iplocate.js";
+import ipInfoHandler from "../api/ipinfo.js";
 import ipInfoHandler from "../api/ipinfo.js";
 import ipApiComHandler from "../api/ipapi-com.js";
 import bigDataCloudHandler from "../api/bigdatacloud.js";
@@ -19,6 +22,12 @@ import globalpingProbesHandler from "../api/globalping-probes.js";
 import ooniBlockingHandler from "../api/ooni-blocking.js";
 import ipCheckingHandler from "../api/ipcheck-ing.js";
 import ipBlocklistHandler from "../api/ip-blocklist.js";
+import googleMapHandler from "./google-map.js";
+import cfRadarHandler from "./cf-radar.js";
+import asnProfileHandler from "./asn-profile.js";
+import asnHistoryHandler from "./asn-history.js";
+import asnConnectivityHandler from "./asn-connectivity.js";
+import { createReport, getReport, isReportSharingConfigured } from "./share-report.js";
 
 const app = express();
 const DAY = 24 * 60 * 60;
@@ -137,6 +146,7 @@ app.get("/api/_worker/health", async (_req, res) => {
       "bigdatacloud",
       "ipapiis",
       "ip2locationio",
+      "ipinfo",
       "maxmind",
       "bulk-lookup",
       "whois",
@@ -146,32 +156,40 @@ app.get("/api/_worker/health", async (_req, res) => {
       "github-stars",
       "globalping-probes",
       "ooni-blocking",
+      "google-map",
+      "cfradar",
+      "asn-profile",
+      "asn-history",
+      "asn-connectivity",
+      "report"
     ]
   });
 });
 
 app.use("/api", sameSiteReferer);
 
-app.get("/api/configs", publicCache(60), async (_req, res) => {
+app.get("/api/configs", publicCache(60 * 60), async (_req, res) => {
   const maxmindStatus = await getMaxMindStorageStatus().catch(() => ({ ready: false }));
 
   res.json({
-    map: false,
+    map: Boolean(process.env.GOOGLE_MAP_API_KEY),
     maxmind: Boolean(maxmindStatus.ready),
     iplocate: Boolean(process.env.IPLOCATE_IO_API_KEY),
+    ipinfo: Boolean(process.env.IPINFO_API_KEY || process.env.IPINFO_API_TOKEN),
     ipinfo: Boolean(process.env.IPINFO_API_KEY || process.env.IPINFO_API_TOKEN),
     bigdatacloud: Boolean(process.env.BIGDATACLOUD_API_KEY),
     ipapiis: Boolean(process.env.IPAPIIS_API_KEY),
     ip2locationio: Boolean(process.env.IP2LOCATION_API_KEY),
     ipChecking: Boolean(process.env.IPCHECKING_API_KEY && process.env.IPCHECKING_API_ENDPOINT),
-    cloudFlare: false,
-    reportSharing: false,
+    cloudFlare: Boolean(process.env.CLOUDFLARE_API_KEY || process.env.CLOUDFLARE_API),
+    reportSharing: isReportSharingConfigured(),
     userStorage: false,
     bulkLookupSource: "maxmind"
   });
 });
 
 app.get("/api/iplocate", requirePublicIP, publicCache(DAY), ipLocateHandler);
+app.get("/api/ipinfo", requirePublicIP, publicCache(DAY), ipInfoHandler);
 app.get("/api/ipinfo", requirePublicIP, publicCache(DAY), ipInfoHandler);
 app.get("/api/ipapicom", requirePublicIP, publicCache(DAY), ipApiComHandler);
 app.get("/api/bigdatacloud", requirePublicIP, publicCache(DAY), bigDataCloudHandler);
@@ -193,6 +211,27 @@ app.get("/api/ipchecking", requirePublicIP, ipCheckingHandler);
 app.get("/api/ipblocklist", requirePublicIP, ipBlocklistHandler);
 
 app.post("/api/bulk-lookup", bulkLookupHandler);
+
+const requireValidASN = (req, res, next) => {
+  const parsed = parseAsnInput(req.query.asn);
+  if (parsed === null) return res.status(400).json({ error: "Invalid ASN" });
+  Object.defineProperty(req, "query", { value: { ...req.query, asn: String(parsed) }, configurable: true, writable: true, enumerable: true });
+  next();
+};
+
+const requireValidPrefix = (req, res, next) => {
+  const prefix = req.query.prefix;
+  if (typeof prefix !== "string" || !isValidBgpPrefix(prefix)) return res.status(400).json({ error: "Invalid prefix" });
+  next();
+};
+
+app.get("/api/cfradar", cfRadarHandler);
+app.get("/api/asn-profile", requireValidASN, publicCache(24 * 60 * 60), asnProfileHandler);
+app.get("/api/asn-history", requireValidPrefix, asnHistoryHandler);
+app.get("/api/asn-connectivity", requireValidASN, asnConnectivityHandler);
+app.get("/api/map", googleMapHandler);
+app.post("/api/report", createReport);
+app.get("/api/report/:id", getReport);
 app.get("/api/whois", publicCache(DAY), whoisHandler);
 app.get("/api/dnsresolver", dnsResolverHandler);
 
