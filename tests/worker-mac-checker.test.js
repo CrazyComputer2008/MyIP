@@ -22,6 +22,16 @@ const createResponse = () => ({
 });
 
 describe("Worker MAC checker", () => {
+  it("defines valid IEEE source URLs for all registry snapshots", () => {
+    assert.equal(OUI_REGISTRIES.length, 5);
+    for (const spec of OUI_REGISTRIES) {
+      const url = new URL(spec.url);
+      assert.equal(url.protocol, "https:");
+      assert.equal(url.hostname, "standards-oui.ieee.org");
+      assert.ok(url.pathname.endsWith("/" + spec.file));
+    }
+  });
+
   it("parses IEEE CSV with quoted commas, doubled quotes and CRLF", () => {
     assert.deepEqual(parseCsv('a,"b, c","say ""hi"""\r\nd,,tail'), [
       ["a", "b, c", 'say "hi"'],
