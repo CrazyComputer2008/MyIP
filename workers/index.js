@@ -11,6 +11,7 @@ import bulkLookupHandler from "./bulk-lookup.js";
 import { lookupMaxMindR2, getMaxMindStorageStatus } from "./maxmind-r2.js";
 import whoisHandler from "./whois.js";
 import dnsResolverHandler from "./dns-resolver.js";
+import { handleMacChecker, getOuiStorageStatus } from "./mac-checker.js";
 
 import ipLocateHandler from "../api/iplocate.js";
 import ipInfoHandler from "../api/ipinfo.js";
@@ -157,18 +158,25 @@ const requireDomain = (req, res, next) => {
 app.use("/api", noStore);
 
 app.get("/api/_worker/health", async (_req, res) => {
-  const datasets = await getMaxMindStorageStatus().catch((error) => ({
-    configured: false,
-    ready: false,
-    reason: error.message
-  }));
+  const [datasets, oui] = await Promise.all([
+    getMaxMindStorageStatus().catch((error) => ({
+      configured: false,
+      ready: false,
+      reason: error.message
+    })),
+    getOuiStorageStatus(env.MYIP_DATASETS).catch(() => ({
+      configured: Boolean(env.MYIP_DATASETS),
+      ready: false,
+      files: 0
+    }))
+  ]);
 
   res.json({
     ok: true,
     service: "myip",
     runtime: "cloudflare-workers",
     version: "8.4.0",
-    datasets: { maxmind: datasets },
+    datasets: { maxmind: datasets, oui },
     bulkLookup: {
       provider: "maxmind",
       configured: Boolean(datasets.ready),
@@ -182,6 +190,7 @@ app.get("/api/_worker/health", async (_req, res) => {
       "ipapiis",
       "ip2locationio",
       "ipinfo",
+      "macchecker",
       "maxmind",
       "bulk-lookup",
       "whois",
@@ -299,6 +308,9 @@ app.post("/api/report", createReport);
 app.get("/api/report/:id", getReport);
 app.get("/api/whois", publicCache(DAY), whoisHandler);
 app.get("/api/dnsresolver", dnsResolverHandler);
+app.get("/api/macchecker", publicCache(30 * DAY), (req, res) =>
+  handleMacChecker(req, res, { bucket: env.MYIP_DATASETS })
+);
 
 app.get("/api/github-stars", publicCache(DAY), githubStarsHandler);
 app.get("/api/globalping-probes", publicCache(7 * DAY), globalpingProbesHandler);
