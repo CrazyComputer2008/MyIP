@@ -21,7 +21,7 @@ export async function fetchRipeStat(endpoint, resource, { timeoutMs = 8000, para
 export const fetchRoutingHistory = (prefix, { timeoutMs = 25000, minPeersSeeing } = {}) =>
   fetchRipeStat("routing-history", prefix, {
     timeoutMs,
-    params: minPeersSeeing == null ? {} : { min_peers_seeing: minPeersSeeing }
+    params: minPeersSeeing == null ? {} : { min_peers: minPeersSeeing }
   });
 
 export const fetchAsOverview = (asn, options = {}) =>
