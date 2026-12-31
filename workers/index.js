@@ -6,6 +6,7 @@ import { setUpstreamUserAgent } from "../common/fetch-with-timeout.js";
 import bulkLookupHandler from "./bulk-lookup.js";
 import rpkiCheckHandler from "./rpki-check.js";
 import domainSecurityHandler from "./domain-security.js";
+import torExitCheckHandler from "./tor-exit-check.js";
 import { lookupMaxMindR2, getMaxMindStorageStatus } from "./maxmind-r2.js";
 import whoisHandler from "./whois.js";
 import dnsResolverHandler from "./dns-resolver.js";
@@ -148,7 +149,8 @@ app.get("/api/_worker/health", async (_req, res) => {
       "globalping-probes",
       "ooni-blocking",
       "rpki-check",
-      "domain-security"
+      "domain-security",
+      "tor-exit-check"
     ]
   });
 });
@@ -202,6 +204,7 @@ app.get("/api/globalping-probes", publicCache(7 * DAY), globalpingProbesHandler)
 app.get("/api/ooni-blocking", requireDomain, publicCache(DAY), ooniBlockingHandler);
 app.get("/api/rpki-check", requirePublicIP, publicCache(60 * 60), rpkiCheckHandler);
 app.get("/api/domain-security", requireDomain, publicCache(60 * 60), domainSecurityHandler);
+app.get("/api/tor-exit-check", requirePublicIP, publicCache(60 * 60), torExitCheckHandler);
 
 app.use("/api", (req, res) => {
   res.status(501).json({
