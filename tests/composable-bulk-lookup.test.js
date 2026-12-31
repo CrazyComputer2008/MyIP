@@ -84,12 +84,12 @@ describe('use-bulk-lookup — runs', () => {
     });
 
     it('requests chunks of the backend limit', () => {
-        assert.equal(CHUNK_SIZE, 200);
+        assert.equal(CHUNK_SIZE, 40);
         assert.equal(CHUNK_SIZE, BULK_LOOKUP_MAX_IPS);
-        assert.deepEqual([0, 1, 200, 201, 400, 401].map((n) => requestCount(n)), [0, 1, 1, 2, 2, 3]);
-        const entries = manyIps(450);
+        assert.deepEqual([0, 1, 40, 41, 80, 81].map((n) => requestCount(n)), [0, 1, 1, 2, 2, 3]);
+        const entries = manyIps(90);
         const chunks = chunkEntries(entries);
-        assert.deepEqual(chunks.map((c) => c.length), [200, 200, 50]);
+        assert.deepEqual(chunks.map((c) => c.length), [40, 40, 10]);
         assert.deepEqual(chunks.flat(), entries, 'order kept, nothing lost');
         assert.deepEqual(chunkEntries([]), []);
         assert.deepEqual(chunkEntries(manyIps(5), 2).map((c) => c.length), [2, 2, 1]);
@@ -98,11 +98,11 @@ describe('use-bulk-lookup — runs', () => {
     it('splits a large run instead of blocking it', () => {
         const plan = planRun([], manyIps(1500));
         assert.deepEqual([plan.blocked, plan.fresh, plan.toQuery.length, plan.requests], [null, 1500, 1500, 8]);
-        assert.equal(planRun([], manyIps(200)).requests, 1);
+        assert.equal(planRun([], manyIps(40)).requests, 1);
         assert.equal(planRun([], []).requests, 0);
         // Known IPs need no request.
         const entries = manyIps(201);
-        assert.equal(planRun([row(entries[0].ip)], entries).requests, 1);
+        assert.equal(planRun([row(entries[0].ip)], entries).requests, 5);
     });
 
     it('blocks a run the list has no room for', () => {
@@ -194,12 +194,12 @@ describe('use-bulk-lookup — input status', () => {
     });
 
     it('a run needing several requests says so up front, still runnable', () => {
-        const entries = manyIps(450);
+        const entries = manyIps(90);
         const s = inputStatus({
-            hasText: true, summary: summaryOf(450, 2), plan: planRun([row(entries[0].ip)], entries),
+            hasText: true, summary: summaryOf(90, 2), plan: planRun([row(entries[0].ip)], entries),
         });
         assert.deepEqual([s.state, s.tone], ['ready', 'neutral']);
-        assert.deepEqual(s.params, { n: 450, fresh: 449 });
+        assert.deepEqual(s.params, { n: 90, fresh: 89 });
         assert.deepEqual(s.extras, [{ key: 'split', n: 3 }, { key: 'existing', n: 1 }, { key: 'reserved', n: 2 }]);
         assert.deepEqual(s.button, { key: 'run', n: 449 });
         assert.ok(!status([], manyIps(CHUNK_SIZE)).extras.some((e) => e.key === 'split'), 'one request: no split note');
@@ -222,7 +222,7 @@ describe('use-bulk-lookup — input status', () => {
     });
 
     it('while running, the run\'s progress beats the (shifting) plan', () => {
-        const progress = { request: 2, requests: 3, done: 200, total: 450 };
+        const progress = { request: 2, requests: 3, done: 40, total: 90 };
         const s = status([], ips(4), { running: true, progress });
         assert.deepEqual([s.state, s.params], ['runningSplit', progress]);
         assert.deepEqual(status([], [], { running: true, progress: { request: 1, requests: 1, done: 0, total: 7 } }).params, { n: 7 });
@@ -590,14 +590,14 @@ describe('use-bulk-lookup — composable', () => {
         calls.length = 0;
         seen.length = 0;
 
-        const entries = [{ ip: '1.1.1.1', count: 4 }, ...manyIps(450)];
+        const entries = [{ ip: '1.1.1.1', count: 4 }, ...manyIps(90)];
         const outcome = await lookup.run(entries, 'en');
-        assert.deepEqual(calls.map((ips) => ips.length), [200, 200, 50]);
+        assert.deepEqual(calls.map((ips) => ips.length), [40, 40, 10]);
         assert.equal(maxInFlight, 1, 'never in parallel');
-        assert.deepEqual(seen.map((p) => [p.request, p.requests, p.done, p.total]), [[1, 3, 0, 450], [2, 3, 200, 450], [3, 3, 400, 450]]);
-        assert.deepEqual(seen.map((p) => p.stored), [1, 201, 401], 'each chunk stored as it lands');
+        assert.deepEqual(seen.map((p) => [p.request, p.requests, p.done, p.total]), [[1, 3, 0, 90], [2, 3, 40, 90], [3, 3, 80, 90]]);
+        assert.deepEqual(seen.map((p) => p.stored), [1, 41, 81], 'each chunk stored as it lands');
         assert.equal(lookup.progress.value, null);
-        assert.deepEqual([outcome.added, outcome.updated, outcome.paused], [450, 1, null]);
+        assert.deepEqual([outcome.added, outcome.updated, outcome.paused], [90, 1, null]);
         assert.equal(lookup.rows.value.find((r) => r.ip === '1.1.1.1').count, 5, 'bumped once');
         const batchIds = new Set(lookup.rows.value.slice(1).map((r) => r.batchId));
         assert.equal(batchIds.size, 1);
@@ -629,28 +629,28 @@ describe('use-bulk-lookup — composable', () => {
     it('a failure mid-run keeps what landed and parks the rest; continue finishes it', async () => {
         const calls = [];
         const lookup = useBulkLookup({ storage: memoryStorage(), fetcher: failingFetch(calls, { 3: 429, 4: new TypeError('Failed to fetch') }) });
-        const fresh = manyIps(450).map((e, i) => ({ ...e, count: (i % 3) + 1 }));
+        const fresh = manyIps(90).map((e, i) => ({ ...e, count: (i % 3) + 1 }));
         await lookup.run([{ ip: '1.1.1.1', count: 1 }], 'en');
 
         const outcome = await lookup.run([{ ip: '1.1.1.1', count: 2 }, ...fresh], 'en');
-        assert.equal(lookup.rows.value.length, 201);
+        assert.equal(lookup.rows.value.length, 81);
         assert.equal(lookup.rows.value[0].count, 3, 'bumps rode with the first chunk');
         assert.equal(outcome.error.status, 429);
         assert.deepEqual([outcome.paused.kind, outcome.paused.done, outcome.paused.total, outcome.paused.remaining.length],
-            ['rateLimited', 200, 450, 250]);
+            ['rateLimited', 80, 90, 10]);
         assert.deepEqual(lookup.paused.value, outcome.paused);
         const batchId = lookup.rows.value[1].batchId;
 
         // The first continue fails at once: the remainder stays parked, counts untouched.
         const again = await lookup.resume('en');
         assert.equal(again.paused.kind, 'transient');
-        assert.equal(again.paused.remaining.length, 250);
+        assert.equal(again.paused.remaining.length, 10);
         assert.equal(lookup.rows.value.length, 201);
 
         const done = await lookup.resume('en');
-        assert.deepEqual([done.added, done.updated, done.paused], [250, 0, null]);
+        assert.deepEqual([done.added, done.updated, done.paused], [10, 0, null]);
         assert.equal(lookup.paused.value, null);
-        assert.equal(lookup.rows.value.length, 451);
+        assert.equal(lookup.rows.value.length, 91);
         assert.equal(lookup.rows.value[0].count, 3, 'no further bumps');
         assert.ok(lookup.rows.value.slice(1).every((r) => r.batchId === batchId), 'one batch across the pause');
         const counts = new Map(fresh.map((e) => [e.ip, e.count]));
@@ -695,9 +695,9 @@ describe('use-bulk-lookup — composable', () => {
         const calls = [];
         const { fetcher, started, release } = gatedFetch(calls, 2);
         const lookup = useBulkLookup({ storage: memoryStorage(), fetcher });
-        const pending = lookup.run(manyIps(450), 'en');
+        const pending = lookup.run(manyIps(90), 'en');
         await started;
-        assert.equal(lookup.rows.value.length, 200, 'first chunk stored');
+        assert.equal(lookup.rows.value.length, 40, 'first chunk stored');
         lookup.clearRows();
         release();
         const outcome = await pending;
@@ -734,10 +734,10 @@ describe('use-bulk-lookup — composable', () => {
             return { ok: true, json: async () => ({ ...body, results: body.results.slice(1) }) };
         };
         lookup = useBulkLookup({ storage: memoryStorage(), fetcher });
-        const outcome = await lookup.run(manyIps(450), 'en');
+        const outcome = await lookup.run(manyIps(90), 'en');
         assert.equal(calls.length, 3);
         assert.equal(outcome.unanswered, 3, 'one per chunk; the deleted row is not counted');
-        assert.equal(lookup.rows.value.length, 446);
+        assert.equal(lookup.rows.value.length, 86);
     });
 
     it('a resume the list has no room for keeps the remainder parked', async () => {
@@ -745,19 +745,19 @@ describe('use-bulk-lookup — composable', () => {
         const tabA = useBulkLookup({ storage, fetcher: failingFetch([], { 2: 503 }) });
         await tabA.run(manyIps(300), 'en');
         const job = tabA.paused.value;
-        assert.equal(job.remaining.length, 100);
+        assert.equal(job.remaining.length, 260);
         // Another tab fills the list to 50 short of the cap.
         const tabB = useBulkLookup({ storage, fetcher: okFetch([]) });
-        await tabB.run(manyIps(MAX_ROWS - 250, 5000), 'en');
+        await tabB.run(manyIps(MAX_ROWS - 40 - 150, 5000), 'en');
 
         const outcome = await tabA.resume('en');
-        assert.deepEqual([outcome.blocked, outcome.fresh, outcome.room], ['listFull', 100, 50]);
+        assert.deepEqual([outcome.blocked, outcome.fresh, outcome.room], ['listFull', 260, 150]);
         assert.equal(outcome.paused, job);
         assert.equal(tabA.paused.value, job, 'still parked');
-        assert.equal(parseState(storage.data[BULK_LOOKUP_STORAGE_KEY]).rows.length, MAX_ROWS - 50, 'nothing stored');
+        assert.equal(parseState(storage.data[BULK_LOOKUP_STORAGE_KEY]).rows.length, MAX_ROWS - 150, 'nothing stored');
     });
 
-    // Parks 100 of 300 entries (count 2 each), then a second tab stores the
+    // Parks 260 of 300 entries (count 2 each), then a second tab stores the
     // first parked IP with count 5.
     const pausedWithTakenIp = async (storage, fetcher) => {
         const tabA = useBulkLookup({ storage, fetcher });
@@ -774,7 +774,7 @@ describe('use-bulk-lookup — composable', () => {
         calls.length = 0;
 
         const outcome = await tabA.resume('en');
-        assert.deepEqual([outcome.added, outcome.updated, outcome.paused], [99, 1, null]);
+        assert.deepEqual([outcome.added, outcome.updated, outcome.paused], [259, 1, null]);
         assert.equal(calls.flat().includes(ip), false, 'not queried again');
         assert.equal(tabA.rows.value.find((r) => r.ip === ip).count, 7);
     });
@@ -784,12 +784,12 @@ describe('use-bulk-lookup — composable', () => {
 
         const failed = await tabA.resume('en');
         assert.equal(failed.paused.kind, 'rateLimited');
-        assert.equal(failed.paused.remaining.length, 99);
+        assert.equal(failed.paused.remaining.length, 259);
         assert.equal(failed.paused.remaining.some((e) => e.ip === ip), false);
         assert.equal(tabA.rows.value.find((r) => r.ip === ip).count, 7);
 
         const done = await tabA.resume('en');
-        assert.deepEqual([done.added, done.updated, done.paused], [99, 0, null]);
+        assert.deepEqual([done.added, done.updated, done.paused], [259, 0, null]);
         assert.equal(tabA.rows.value.find((r) => r.ip === ip).count, 7);
     });
 
