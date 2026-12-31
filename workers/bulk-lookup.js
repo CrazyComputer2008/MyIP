@@ -60,13 +60,17 @@ export default async (req, res) => {
     const results = [];
 
     for (const ip of ips) {
-      const data = formatMaxMindResult(
-        ip,
-        normalizedLang,
-        readers.city.get(ip),
-        readers.asn.get(ip)
-      );
-      results.push(compactResult(ip, data));
+      try {
+        const data = formatMaxMindResult(
+          ip,
+          normalizedLang,
+          readers.city.get(ip),
+          readers.asn.get(ip)
+        );
+        results.push(compactResult(ip, data));
+      } catch (error) {
+        console.error("Bulk MaxMind lookup failed for an IP:", error);
+      }
     }
 
     return res.json({
