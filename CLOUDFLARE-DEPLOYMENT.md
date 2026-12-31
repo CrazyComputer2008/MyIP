@@ -68,7 +68,9 @@ The upstream repository updates on Tuesday and Friday at 06:00 UTC. This project
 
 ### ASN source
 
-The existing ASN object is preserved by default. To automate ASN updates as well, add a GitHub Actions secret named `MAXMIND_LICENSE_KEY`; the same updater then downloads GeoLite2-ASN from MaxMind's official download endpoint, validates it, and replaces `GeoLite2-ASN.mmdb`. Without that optional secret, only City is refreshed and the current ASN database remains untouched. The similarly named `wp-statistics/GeoLite2-ASN` repository is not used because its published README is stale (last updated 2024-07-29).
+ASN is downloaded from MaxMind's official GeoLite2-ASN endpoint. The GitHub Actions secret `MAXMIND_LICENSE_KEY` is required; the workflow checks for it before doing any work and fails clearly if it is missing. Keep the license key only in GitHub Actions Secrets, never in source code, Worker Variables, or a committed file.
+
+Before downloading, the updater sends a MaxMind `HEAD` request and compares the returned `Last-Modified` time with the build epoch recorded on the current R2 object. If MaxMind has not published a newer database, the download is skipped. If a newer version is available, the archive is downloaded, extracted and validated; its SHA-256 is compared with the current R2 metadata, and the R2 object is replaced only if the content changed. MaxMind states that update-check requests do not count toward the GeoLite daily download limit. The workflow checks twice weekly, so actual ASN database downloads are at most twice per week under normal operation. The similarly named `wp-statistics/GeoLite2-ASN` repository is not used because its published README is stale (last updated 2024-07-29).
 
 ### One-time GitHub Actions setup
 
@@ -87,11 +89,17 @@ Repository secrets:
 
 Create the R2 token in **Cloudflare Dashboard → R2 → Manage R2 API Tokens** with **Object Read & Write** permission scoped to the `myip-datasets` bucket only. These are S3 API credentials, not the regular Cloudflare API Token used for Radar/KV.
 
-Optional repository secret:
+Required repository secret:
 
-- `MAXMIND_LICENSE_KEY` — enables the additional official GeoLite2-ASN refresh.
+- `MAXMIND_LICENSE_KEY` — used only by the GitHub Actions updater to check and download the official GeoLite2-ASN database. Do not add the key to the Worker runtime.
 
 The updater runs on GitHub-hosted runners, so gzip decompression and database validation do not consume Worker CPU time. It writes only the validated database objects to R2. Existing Worker readers keep serving their cached database for up to one hour, then load the newly uploaded object on the next lookup. R2 object metadata records the source commit, MaxMind build epoch, and SHA-256; `/api/_worker/health` exposes this metadata under `datasets.maxmind.city` and `datasets.maxmind.asn`.
+
+### R2 free-tier impact
+
+This uses the existing `myip-datasets` bucket and overwrites the existing City and ASN object keys; it does not create dated database copies. R2 Standard currently includes 10 GB-month of storage, 1 million Class A operations and 10 million Class B operations per month, with no egress charge. The free allocation does not apply to Infrequent Access storage.
+
+The updater performs a small number of metadata checks (S3 `HeadObject`, Class B). It uploads with `PutObject` (Class A) only when a validated database changes. It does not list the bucket or copy objects, and it does not write an archive to R2. City's source-commit check also skips its download when the upstream repository has not changed. Keep this bucket on Standard storage and avoid storing unrelated large backups in it; R2's 10 GB free storage allowance is shared at the account level across buckets. The script cannot see usage in your other buckets, so confirm total account storage in the R2 Dashboard.
 
 ### License and attribution
 
