@@ -32,6 +32,9 @@ jobs:
         with:
           node-version: "26"
 
+      - name: Validate updater syntax
+        run: node --check app/scripts/update-maxmind-r2.mjs
+
       - name: Install the MaxMind DB validator
         run: npm install --prefix "$RUNNER_TEMP/maxmind-validator" --no-save --no-package-lock maxmind@5.1.1
 
