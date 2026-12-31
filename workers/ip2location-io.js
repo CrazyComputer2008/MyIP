@@ -1,12 +1,9 @@
 import { modifyJsonForIp2Locationio } from "../api/ip2location-io.js";
+import { parseApiKeys } from "../common/api-keys.js";
 
 const REQUEST_TIMEOUT_MS = 10000;
 
-const getApiKeys = () =>
-  String(process.env.IP2LOCATION_API_KEY || "")
-    .split(",")
-    .map((key) => key.trim())
-    .filter(Boolean);
+const getApiKeys = () => parseApiKeys(process.env.IP2LOCATION_API_KEY);
 
 export default async (req, res) => {
   if (req.method !== "GET") {
