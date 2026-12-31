@@ -34,6 +34,8 @@ Add provider keys in **Workers & Pages → myip → Settings → Variables and S
 - `BIGDATACLOUD_API_KEY`
 - `IPAPIIS_API_KEY`
 - `IP2LOCATION_API_KEY`
+- `IPCHECKING_API_KEY`
+- `IPCHECKING_API_ENDPOINT`
 
 Never commit secret values to Git or expose them in the frontend.
 
@@ -51,6 +53,8 @@ Migrated to Workers:
 - `/api/bulk-lookup` (requires both R2 objects)
 - `/api/whois` (RDAP over HTTPS; raw WHOIS TCP port 43 fallback is unavailable in Workers)
 - `/api/dnsresolver` (DoH JSON providers only; UDP resolver queries are unavailable in Workers)
+- `/api/ipchecking` (requires IPCheck.ing API key and endpoint)
+- `/api/ipblocklist` (requires IPCheck.ing API key and endpoint)
 - `/api/github-stars`
 - `/api/globalping-probes`
 - `/api/ooni-blocking`
