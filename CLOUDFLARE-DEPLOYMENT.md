@@ -11,7 +11,9 @@ Bulk IP Lookup uses IP2Location.io's hosted IP Geolocation API. It does not down
 Create a free IP2Location.io account and obtain an API key:
 https://www.ip2location.io/sign-up
 
-The IP2Location.io Free plan currently includes 50,000 IP Geolocation API queries per month, basic geolocation fields, daily database updates, and requires attribution. Each IP queried by Bulk IP Lookup consumes one API query. The app displays a provider attribution link beside the Bulk Lookup source note.
+The IP2Location.io Free plan currently includes 50,000 IP Geolocation API queries per month, basic geolocation fields, daily database updates, and requires attribution. Each IP queried by Bulk IP Lookup consumes one API query. The app displays a provider attribution link beside the Bulk Lookup source note. The Free plan does not support the `lang` parameter, so Worker requests omit it.
+
+This API integration is a separate hosted-service data path, not a way to bypass geographic, export-control, or provider restrictions. Before enabling it from a restricted region or using it for bulk geolocation of U.S. devices, confirm that the provider permits the access and that your use complies with applicable requirements. Do not use a proxy, mirror, or alternate egress location to evade a restriction.
 
 Add the following as a Secret under **Workers & Pages → myip → Settings → Variables and Secrets**:
 
