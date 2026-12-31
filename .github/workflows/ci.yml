@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, cloudflare]
   pull_request:
-    branches: [main, dev]
+    branches: [main, dev, cloudflare]
 
 # Least-privilege GITHUB_TOKEN: tests + build only need to read the repo.
 permissions:
