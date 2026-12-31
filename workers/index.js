@@ -11,7 +11,7 @@ import ipLocateHandler from "../api/iplocate.js";
 import ipApiComHandler from "../api/ipapi-com.js";
 import bigDataCloudHandler from "../api/bigdatacloud.js";
 import ipApiIsHandler from "../api/ipapi-is.js";
-import ip2LocationHandler from "../api/ip2location-io.js";
+import ip2LocationHandler from "./ip2location-io.js";
 import githubStarsHandler from "../api/github-stars.js";
 import globalpingProbesHandler from "../api/globalping-probes.js";
 import ooniBlockingHandler from "../api/ooni-blocking.js";
