@@ -1,14 +1,18 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-
   "name": "myip",
   "main": "./workers/index.js",
-
   "compatibility_date": "2026-12-31",
   "compatibility_flags": [
-    "nodejs_compat"
+    "nodejs_compat",
+    "nodejs_compat_populate_process_env"
   ],
-
+  "vars": {
+    "LOG_FORMAT": "json",
+    "LOG_LEVEL": "info",
+    "VITE_SITE_URL": "https://ip.qfj-homelab.net",
+    "ALLOWED_DOMAINS": "myip.qfj-homelab.workers.dev,ip.qfj-homelab.net"
+  },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
