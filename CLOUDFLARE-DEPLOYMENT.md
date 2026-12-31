@@ -35,6 +35,27 @@ The Worker lazily loads both databases and caches parsed readers per isolate for
 
 Bulk IP Lookup uses the same R2-backed MaxMind City and ASN databases. Each request accepts up to 40 IPs; the frontend splits larger runs into sequential requests. The 40-IP limit is a request-size guard, not a provider API quota. Bulk lookups do not consume IP2Location.io queries.
 
+## Workers Builds runtime credential bridge
+
+Workers Builds **Build variables and secrets** are available to the CI build/deploy command only; they are not automatically bound to the deployed Worker runtime. This repository includes `scripts/deploy-worker.js` to bridge the two scopes without committing credential values.
+
+Configure Workers Builds as follows:
+
+- Build command: `pnpm run build`
+- Production Deploy command: `pnpm run deploy:worker`
+- Production branch: `cloudflare`
+- Build variables and secrets:
+  - Secret: `IPINFO_API_KEY`
+  - Secret: `IPAPIIS_API_KEY`
+  - Secret: `IP2LOCATION_API_KEY`
+  - Secret: `CLOUDFLARE_API_KEY`
+  - Variable: `CLOUDFLARE_ACCOUNT_ID`
+  - Variable: `CLOUDFLARE_KV_NAMESPACE_ID`
+
+The deploy script validates the six required CI values, creates a temporary Wrangler config that adds the two Cloudflare IDs as runtime variables, and passes API credentials to `wrangler deploy --secrets-file` so they become Worker runtime Secrets in the same deployment. Optional build secrets such as `GOOGLE_MAP_API_KEY`, `IPLOCATE_IO_API_KEY`, and `BIGDATACLOUD_API_KEY` are transferred when present. Temporary files are permission-restricted and deleted after deployment; values are never printed.
+
+Do not use `npx wrangler deploy` as the Production Deploy command while expecting Workers Builds CI variables to become runtime bindings automatically. If you do not use branch previews, disable Preview Builds. If Preview Builds are enabled, the separate Preview command uses isolated Preview settings and requires its own `previews` configuration and secret provisioning; it does not inherit Production secrets.
+
 ## Optional individual IP lookup provider secrets
 
 Add these only when you want the corresponding provider to appear as an additional individual IP data source. Add keys under **Workers & Pages → myip → Settings → Variables and Secrets** as Secrets, not plain-text variables:
