@@ -1,5 +1,6 @@
 import { fetchUpstream } from "../common/fetch-with-timeout.js";
 import { parseApiKeys } from "../common/api-keys.js";
+import { Buffer } from "node:buffer";
 
 const LANGUAGE_TAG = /^[a-z]{2,3}(-[A-Za-z0-9]{2,4}){0,2}$/;
 const MAP_URL = "https://maps.googleapis.com/maps/api/staticmap";
@@ -82,7 +83,7 @@ export default async (req, res) => {
 
     res.setHeader("Content-Type", contentType);
     res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-    return res.status(200).end(bytes);
+    return res.status(200).end(Buffer.from(bytes));
   } catch (error) {
     console.error("Google Maps Worker API error:", error);
     return res.status(503).json({ error: "GOOGLE_MAP_UNAVAILABLE" });
