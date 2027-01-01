@@ -1,13 +1,10 @@
-// Scheduled R2-backed snapshots for the Service Status tool.
+// R2-backed snapshots and bounded live refreshes for the Service Status tool.
 //
-// A Worker request must not fan out to every status provider: the provider
-// list is larger than the Workers Free per-invocation subrequest budget.
-// One Cron invocation refreshes a bounded slice, and the complete snapshot is
-// shared by every colo through the existing MYIP_DATASETS R2 bucket.
-//
-// Five providers per minute means a full cycle completes in about eight
-// minutes. Two providers are processed at once; each can issue at most three
-// upstream requests, keeping concurrent outgoing connections at six.
+// A live refresh is split into small HTTP invocations. Each invocation
+// refreshes at most five providers (up to 15 upstream subrequests), with at
+// most two providers in flight (six outgoing connections). The frontend
+// walks every batch sequentially when the page opens or the user refreshes.
+// R2 keeps a shared last-known-good snapshot across Worker isolates.
 
 import { fetchUpstream, setUpstreamUserAgent } from "../common/fetch-with-timeout.js";
 import { STATUS_PROVIDERS } from "../server/service-status-providers.js";
@@ -117,7 +114,24 @@ async function refreshProvider(provider, previous) {
   return entry;
 }
 
-export async function refreshServiceStatusBatch(bucket, { siteUrl } = {}) {
+
+export async function refreshServiceStatusProviderDetail(bucket, id, { siteUrl } = {}) {
+  if (!bucket || typeof bucket.get !== "function") {
+    throw new Error("MYIP_DATASETS R2 binding is unavailable");
+  }
+
+  const provider = STATUS_PROVIDERS.find((item) => item.id === id);
+  if (!provider) return null;
+
+  const baseUrl = String(siteUrl || "https://ip.qfj-homelab.net").replace(/\\/+$/, "");
+  setUpstreamUserAgent(`MyIP/8.4.0/${baseUrl}`);
+
+  const snapshot = await readServiceStatusSnapshot(bucket);
+  const previous = snapshot.providers.find((item) => item.id === id);
+  return refreshProvider(provider, previous);
+}
+
+export async function refreshServiceStatusBatch(bucket, { siteUrl, batchIndex } = {}) {
   if (!bucket || typeof bucket.get !== "function" || typeof bucket.put !== "function") {
     throw new Error("MYIP_DATASETS R2 binding is unavailable");
   }
@@ -127,8 +141,11 @@ export async function refreshServiceStatusBatch(bucket, { siteUrl } = {}) {
 
   const snapshot = await readServiceStatusSnapshot(bucket);
   const batchCount = Math.ceil(STATUS_PROVIDERS.length / SERVICE_STATUS_BATCH_SIZE);
-  const batchIndex = snapshot.nextBatch;
-  const start = batchIndex * SERVICE_STATUS_BATCH_SIZE;
+  const selectedBatch = batchIndex === undefined ? snapshot.nextBatch : batchIndex;
+  if (!Number.isInteger(selectedBatch) || selectedBatch < 0 || selectedBatch >= batchCount) {
+    throw new Error("Invalid Service Status batch index");
+  }
+  const start = selectedBatch * SERVICE_STATUS_BATCH_SIZE;
   const selected = STATUS_PROVIDERS.slice(start, start + SERVICE_STATUS_BATCH_SIZE);
   const providersById = new Map(snapshot.providers.map((provider) => [provider.id, provider]));
 
@@ -143,7 +160,7 @@ export async function refreshServiceStatusBatch(bucket, { siteUrl } = {}) {
   }
 
   const updatedAt = new Date().toISOString();
-  const nextBatch = (batchIndex + 1) % batchCount;
+  const nextBatch = (selectedBatch + 1) % batchCount;
   const nextSnapshot = {
     version: SNAPSHOT_VERSION,
     updatedAt,
