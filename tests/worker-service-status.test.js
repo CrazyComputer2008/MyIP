@@ -77,7 +77,7 @@ describe("Worker Service Status R2 snapshot", () => {
     assert.equal(new Set(visited).size, STATUS_PROVIDERS.length);
     assert.equal(visited.length, STATUS_PROVIDERS.length);
     assert.ok(requested.length <= batchCount * SERVICE_STATUS_BATCH_SIZE * 3);
-    assert.ok(requested.length / batchCount <= 24);
+    assert.ok(requested.length / batchCount <= 15);
     assert.ok(result.updatedAt);
     assert.equal(result.nextBatch, 0);
 
@@ -91,7 +91,7 @@ describe("Worker Service Status R2 snapshot", () => {
 
   it("keeps a last-known-good provider status when its next summary request fails", async () => {
     const bucket = new MemoryBucket();
-    globalThis.fetch = async () => upstreamResponse();
+    globalThis.fetch = async (url) => upstreamResponse(url);
 
     const batchCount = Math.ceil(STATUS_PROVIDERS.length / SERVICE_STATUS_BATCH_SIZE);
     for (let i = 0; i < batchCount; i += 1) {
@@ -117,7 +117,7 @@ describe("Worker Service Status R2 snapshot", () => {
     let calls = 0;
     globalThis.fetch = async () => {
       calls += 1;
-      return upstreamResponse(url);
+      return upstreamResponse("https://status.claude.com/api/v2/summary.json");
     };
 
     await getServiceStatusOverview(bucket);

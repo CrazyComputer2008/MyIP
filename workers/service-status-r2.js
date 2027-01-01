@@ -5,7 +5,7 @@
 // One Cron invocation refreshes a bounded slice, and the complete snapshot is
 // shared by every colo through the existing MYIP_DATASETS R2 bucket.
 //
-// Eight providers per minute means a full cycle completes in about five
+// Five providers per minute means a full cycle completes in about five
 // minutes. Two providers are processed at once; each can issue at most three
 // upstream requests, keeping concurrent outgoing connections at six.
 
@@ -14,7 +14,7 @@ import { STATUS_PROVIDERS } from "../server/service-status-providers.js";
 import { assembleProvider, overviewEntry } from "../server/service-status-transform.js";
 
 export const SERVICE_STATUS_OBJECT_KEY = "service-status/snapshot.json";
-export const SERVICE_STATUS_BATCH_SIZE = 8;
+export const SERVICE_STATUS_BATCH_SIZE = 5
 const PROVIDER_CONCURRENCY = 2;
 const SNAPSHOT_VERSION = 1;
 
