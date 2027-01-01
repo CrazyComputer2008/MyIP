@@ -12,6 +12,8 @@ import { lookupMaxMindR2, getMaxMindStorageStatus } from "./maxmind-r2.js";
 import whoisHandler from "./whois.js";
 import dnsResolverHandler from "./dns-resolver.js";
 import { handleMacChecker, getOuiStorageStatus } from "./mac-checker.js";
+import { getServiceStatusOverview, getServiceStatusDetail, refreshServiceStatusBatch } from "./service-status-r2.js";
+import { STATUS_PROVIDER_IDS } from "../server/service-status-providers.js";
 
 import ipLocateHandler from "../api/iplocate.js";
 import ipInfoHandler from "../api/ipinfo.js";
@@ -231,6 +233,35 @@ app.get("/api/configs", publicCache(60 * 60), async (_req, res) => {
   });
 });
 
+
+app.get("/api/service-status", publicCache(30), async (_req, res) => {
+  try {
+    res.json(await getServiceStatusOverview(env.MYIP_DATASETS));
+  } catch (error) {
+    console.error("MyIP Service Status overview error:", error);
+    res.status(503).json({ error: "SERVICE_STATUS_UNAVAILABLE" });
+  }
+});
+
+app.get("/api/service-status/detail", publicCache(30), async (req, res) => {
+  const id = req.query.id;
+  if (typeof id !== "string" || !STATUS_PROVIDER_IDS.has(id)) {
+    return res.status(400).json({ error: "Invalid service provider" });
+  }
+
+  try {
+    const provider = await getServiceStatusDetail(env.MYIP_DATASETS, id);
+    res.json({
+      id,
+      components: provider?.components ?? [],
+      incidents: provider?.incidents ?? []
+    });
+  } catch (error) {
+    console.error("MyIP Service Status detail error:", error);
+    res.status(503).json({ error: "SERVICE_STATUS_UNAVAILABLE" });
+  }
+});
+
 app.get("/api/iplocate", requirePublicIP, publicCache(DAY), ipLocateHandler);
 app.get("/api/ipinfo", requirePublicIP, publicCache(DAY), ipInfoHandler);
 app.get("/api/ipapicom", requirePublicIP, publicCache(DAY), ipApiComHandler);
@@ -300,4 +331,17 @@ app.use((error, _req, res, _next) => {
 
 app.listen(8787);
 
-export default httpServerHandler({ port: 8787 });
+const fetchHandler = httpServerHandler({ port: 8787 });
+
+export default {
+  fetch: fetchHandler,
+  async scheduled(controller, workerEnv) {
+    const result = await refreshServiceStatusBatch(workerEnv.MYIP_DATASETS, {
+      siteUrl: workerEnv.VITE_SITE_URL || "https://ip.qfj-homelab.net"
+    });
+    console.log("MyIP Service Status scheduled refresh:", JSON.stringify({
+      scheduledTime: controller.scheduledTime,
+      ...result
+    }));
+  }
+};

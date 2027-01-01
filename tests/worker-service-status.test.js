@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+
+import {
+  SERVICE_STATUS_BATCH_SIZE,
+  SERVICE_STATUS_OBJECT_KEY,
+  getServiceStatusDetail,
+  getServiceStatusOverview,
+  readServiceStatusSnapshot,
+  refreshServiceStatusBatch,
+} from "../workers/service-status-r2.js";
+import { STATUS_PROVIDERS } from "../server/service-status-providers.js";
+
+class MemoryBucket {
+  value = null;
+
+  async get(key) {
+    assert.equal(key, SERVICE_STATUS_OBJECT_KEY);
+    return this.value === null ? null : { text: async () => this.value };
+  }
+
+  async put(key, value, options) {
+    assert.equal(key, SERVICE_STATUS_OBJECT_KEY);
+    assert.equal(options.httpMetadata.contentType, "application/json; charset=utf-8");
+    this.value = String(value);
+  }
+}
+
+const upstreamResponse = () => new Response(JSON.stringify({
+  status: { indicator: "none" },
+  components: [{ id: "api", name: "API", status: "operational" }],
+  incidents: [],
+  summary: { structure: { items: [] }, affected_components: [] },
+}), { status: 200, headers: { "Content-Type": "application/json" } });
+
+const originalFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
+
+describe("Worker Service Status R2 snapshot", () => {
+  it("returns a complete, unknown snapshot before the first scheduled refresh", async () => {
+    const bucket = new MemoryBucket();
+    const snapshot = await readServiceStatusSnapshot(bucket);
+    const overview = await getServiceStatusOverview(bucket);
+
+    assert.equal(snapshot.updatedAt, null);
+    assert.equal(snapshot.providers.length, STATUS_PROVIDERS.length);
+    assert.ok(snapshot.providers.every((provider) => provider.indicator === "unknown"));
+    assert.equal(overview.providers.length, STATUS_PROVIDERS.length);
+    assert.equal(overview.providers[0].id, STATUS_PROVIDERS[0].id);
+  });
+
+  it("refreshes bounded batches, rotates through every provider, and persists the complete snapshot", async () => {
+    const bucket = new MemoryBucket();
+    const requested = [];
+    globalThis.fetch = async (url) => {
+      requested.push(String(url));
+      return upstreamResponse();
+    };
+
+    const batchCount = Math.ceil(STATUS_PROVIDERS.length / SERVICE_STATUS_BATCH_SIZE);
+    const visited = [];
+    let result;
+    for (let i = 0; i < batchCount; i += 1) {
+      result = await refreshServiceStatusBatch(bucket, { siteUrl: "https://ip.qfj-homelab.net/" });
+      visited.push(...result.refreshed);
+    }
+
+    assert.equal(new Set(visited).size, STATUS_PROVIDERS.length);
+    assert.equal(visited.length, STATUS_PROVIDERS.length);
+    assert.ok(requested.length <= batchCount * SERVICE_STATUS_BATCH_SIZE * 3);
+    assert.ok(requested.length / batchCount <= 24);
+    assert.ok(result.updatedAt);
+    assert.equal(result.nextBatch, 0);
+
+    const snapshot = await readServiceStatusSnapshot(bucket);
+    assert.equal(snapshot.updatedAt, result.updatedAt);
+    assert.equal(snapshot.providers.length, STATUS_PROVIDERS.length);
+    assert.ok(snapshot.providers.every((provider) => provider.indicator === "none"));
+    const detail = await getServiceStatusDetail(bucket, STATUS_PROVIDERS[0].id);
+    assert.equal(detail.components[0].name, "API");
+  });
+
+  it("keeps a last-known-good provider status when its next summary request fails", async () => {
+    const bucket = new MemoryBucket();
+    globalThis.fetch = async () => upstreamResponse();
+
+    const batchCount = Math.ceil(STATUS_PROVIDERS.length / SERVICE_STATUS_BATCH_SIZE);
+    for (let i = 0; i < batchCount; i += 1) {
+      await refreshServiceStatusBatch(bucket);
+    }
+
+    const firstProvider = STATUS_PROVIDERS[0];
+    globalThis.fetch = async (url) => {
+      if (String(url) === `${firstProvider.api}/api/v2/summary.json`) {
+        return new Response("upstream unavailable", { status: 503 });
+      }
+      return upstreamResponse();
+    };
+
+    await refreshServiceStatusBatch(bucket);
+    const detail = await getServiceStatusDetail(bucket, firstProvider.id);
+    assert.equal(detail.indicator, "none");
+    assert.equal(detail.components[0].name, "API");
+  });
+
+  it("does not issue upstream requests while serving a snapshot read", async () => {
+    const bucket = new MemoryBucket();
+    let calls = 0;
+    globalThis.fetch = async () => {
+      calls += 1;
+      return upstreamResponse();
+    };
+
+    await getServiceStatusOverview(bucket);
+    await getServiceStatusDetail(bucket, STATUS_PROVIDERS[0].id);
+    assert.equal(calls, 0);
+  });
+});

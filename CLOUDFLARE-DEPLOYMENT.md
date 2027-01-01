@@ -231,3 +231,12 @@ Migrated to Workers:
 - `/api/_worker/health`
 
 Other APIs remain explicitly unavailable until migrated. Health confirms Worker and R2 dataset readiness; it does not validate provider API credentials or MaxMind licensing.
+
+
+## Service Status in Cloudflare Workers
+
+The Service Status page is backed by a shared snapshot in the existing private `MYIP_DATASETS` R2 bucket (`service-status/snapshot.json`). The Worker serves `/api/service-status` and `/api/service-status/detail` from that snapshot; visitor requests never fan out to the status providers.
+
+A single Cron Trigger runs every minute and refreshes eight providers per invocation. The list rotates in batches, so the full provider set is refreshed in approximately five minutes. Each invocation processes at most two providers concurrently; each provider uses at most three Statuspage/incident.io requests, keeping concurrent outgoing connections at or below six and upstream subrequests at or below 24 per scheduled invocation. Failed summary fetches retain the last known good status.
+
+The Cron Trigger is configured in `wrangler.jsonc` and uses the existing R2 binding; no new API key, bucket, or paid service is required. After deployment, allow several minutes for the Cron Trigger configuration to propagate and for the first complete rotation to populate the snapshot. Until then, the page returns the known provider list with unknown statuses rather than failing the API request.
