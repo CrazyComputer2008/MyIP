@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 
 import {
+  SERVICE_STATUS_BATCH_COUNT,
   SERVICE_STATUS_BATCH_SIZE,
   SERVICE_STATUS_OBJECT_KEY,
   getServiceStatusDetail,
   getServiceStatusOverview,
   readServiceStatusSnapshot,
   refreshServiceStatusBatch,
+  refreshServiceStatusProviderDetail,
 } from "../workers/service-status-r2.js";
 import { STATUS_PROVIDERS } from "../server/service-status-providers.js";
 import { setUpstreamUserAgent } from "../common/fetch-with-timeout.js";
@@ -87,6 +89,44 @@ describe("Worker Service Status R2 snapshot", () => {
     assert.ok(snapshot.providers.every((provider) => provider.indicator === "none"));
     const detail = await getServiceStatusDetail(bucket, STATUS_PROVIDERS[0].id);
     assert.equal(detail.components[0].name, "API");
+  });
+
+  it("refreshes a specifically requested batch and returns the updated overview", async () => {
+    const bucket = new MemoryBucket();
+    const requested = [];
+    globalThis.fetch = async (url) => {
+      requested.push(String(url));
+      return upstreamResponse(url);
+    };
+
+    const first = await refreshServiceStatusBatch(bucket, { batchIndex: 0 });
+    const last = await refreshServiceStatusBatch(bucket, { batchIndex: SERVICE_STATUS_BATCH_COUNT - 1 });
+
+    assert.equal(first.totalBatches, SERVICE_STATUS_BATCH_COUNT);
+    assert.equal(first.refreshed.length, SERVICE_STATUS_BATCH_SIZE);
+    assert.equal(last.refreshed.length, STATUS_PROVIDERS.length % SERVICE_STATUS_BATCH_SIZE || SERVICE_STATUS_BATCH_SIZE);
+    assert.equal(first.providers.length, STATUS_PROVIDERS.length);
+    assert.equal(last.providers.length, STATUS_PROVIDERS.length);
+    assert.equal(requested.length, (first.refreshed.length + last.refreshed.length) * 2);
+  });
+
+  it("fetches a provider's components and incidents live when its detail is opened", async () => {
+    const bucket = new MemoryBucket();
+    const requested = [];
+    globalThis.fetch = async (url) => {
+      requested.push(String(url));
+      return upstreamResponse(url);
+    };
+
+    const provider = STATUS_PROVIDERS.find((item) => item.id === "chatgpt");
+    const detail = await refreshServiceStatusProviderDetail(bucket, "chatgpt");
+
+    assert.equal(detail.id, "chatgpt");
+    assert.ok(detail.components.length > 0);
+    assert.equal(requested.length, 3);
+    assert.ok(requested.some((url) => url.endsWith("/api/v2/summary.json")));
+    assert.ok(requested.some((url) => url.endsWith("/api/v2/incidents.json")));
+    assert.ok(requested.some((url) => url === `${provider.api}/proxy/${new URL(provider.api).host}`));
   });
 
   it("keeps a last-known-good provider status when its next summary request fails", async () => {
