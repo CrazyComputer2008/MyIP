@@ -123,7 +123,7 @@ export async function refreshServiceStatusProviderDetail(bucket, id, { siteUrl }
   const provider = STATUS_PROVIDERS.find((item) => item.id === id);
   if (!provider) return null;
 
-  const baseUrl = String(siteUrl || "https://ip.qfj-homelab.net").replace(/\\/+$/, "");
+  const baseUrl = String(siteUrl || "https://ip.qfj-homelab.net").replace(/\/+$/, "");
   setUpstreamUserAgent(`MyIP/8.4.0/${baseUrl}`);
 
   const snapshot = await readServiceStatusSnapshot(bucket);
@@ -182,6 +182,7 @@ export async function refreshServiceStatusBatch(bucket, { siteUrl, batchIndex } 
   return {
     updatedAt,
     refreshed: selected.map((provider) => provider.id),
+    providers: nextSnapshot.providers.map(overviewEntry),
     nextBatch,
     totalBatches: batchCount,
   };
