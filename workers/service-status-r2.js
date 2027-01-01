@@ -11,7 +11,8 @@ import { STATUS_PROVIDERS } from "../server/service-status-providers.js";
 import { assembleProvider, overviewEntry } from "../server/service-status-transform.js";
 
 export const SERVICE_STATUS_OBJECT_KEY = "service-status/snapshot.json";
-export const SERVICE_STATUS_BATCH_SIZE = 5
+export const SERVICE_STATUS_BATCH_SIZE = 5;
+export const SERVICE_STATUS_BATCH_COUNT = Math.ceil(STATUS_PROVIDERS.length / SERVICE_STATUS_BATCH_SIZE);
 const PROVIDER_CONCURRENCY = 2;
 const SNAPSHOT_VERSION = 1;
 
@@ -34,9 +35,8 @@ const normalizeSnapshot = (value) => {
       .filter((provider) => provider && typeof provider.id === "string")
       .map((provider) => [provider.id, provider]),
   );
-  const batchCount = Math.ceil(STATUS_PROVIDERS.length / SERVICE_STATUS_BATCH_SIZE);
   const nextBatch = Number.isInteger(value.nextBatch) && value.nextBatch >= 0
-    ? value.nextBatch % batchCount
+    ? value.nextBatch % SERVICE_STATUS_BATCH_COUNT
     : 0;
 
   return {
@@ -140,7 +140,7 @@ export async function refreshServiceStatusBatch(bucket, { siteUrl, batchIndex } 
   setUpstreamUserAgent(`MyIP/8.4.0/${baseUrl}`);
 
   const snapshot = await readServiceStatusSnapshot(bucket);
-  const batchCount = Math.ceil(STATUS_PROVIDERS.length / SERVICE_STATUS_BATCH_SIZE);
+  const batchCount = SERVICE_STATUS_BATCH_COUNT;
   const selectedBatch = batchIndex === undefined ? snapshot.nextBatch : batchIndex;
   if (!Number.isInteger(selectedBatch) || selectedBatch < 0 || selectedBatch >= batchCount) {
     throw new Error("Invalid Service Status batch index");
