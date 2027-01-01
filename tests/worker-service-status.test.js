@@ -5,6 +5,7 @@ import {
   SERVICE_STATUS_BATCH_COUNT,
   SERVICE_STATUS_BATCH_SIZE,
   SERVICE_STATUS_OBJECT_KEY,
+  SERVICE_STATUS_REFRESH_LOCK_KEY,
   getServiceStatusDetail,
   getServiceStatusOverview,
   readServiceStatusSnapshot,
@@ -15,33 +16,49 @@ import { STATUS_PROVIDERS } from "../server/service-status-providers.js";
 import { setUpstreamUserAgent } from "../common/fetch-with-timeout.js";
 
 class MemoryBucket {
-  value = null;
-  etag = null;
+  objects = new Map();
   version = 0;
 
   async get(key) {
-    assert.equal(key, SERVICE_STATUS_OBJECT_KEY);
-    return this.value === null
-      ? null
-      : { text: async () => this.value, etag: this.etag };
+    const object = this.objects.get(key);
+    return object
+      ? { text: async () => object.value, etag: object.etag }
+      : null;
   }
 
-  async put(key, value, options) {
-    assert.equal(key, SERVICE_STATUS_OBJECT_KEY);
-    assert.equal(options.httpMetadata.contentType, "application/json; charset=utf-8");
+  async put(key, value, options = {}) {
+    if (key === SERVICE_STATUS_OBJECT_KEY || key === SERVICE_STATUS_REFRESH_LOCK_KEY
+      || key.startsWith("service-status/detail-locks/")) {
+      assert.equal(options.httpMetadata.contentType, "application/json; charset=utf-8");
+    }
 
+    const current = this.objects.get(key);
     const condition = options.onlyIf;
-    if (condition?.etagMatches && (!this.value || this.etag !== condition.etagMatches)) {
+    if (condition?.etagMatches && (!current || current.etag !== condition.etagMatches)) {
       return null;
     }
-    if (condition?.etagDoesNotMatch === "*" && this.value !== null) {
+    if (condition?.etagDoesNotMatch === "*" && current) {
       return null;
     }
 
-    this.value = String(value);
-    this.etag = `etag-${++this.version}`;
-    return { etag: this.etag };
+    const etag = `etag-${++this.version}`;
+    this.objects.set(key, { value: String(value), etag });
+    return { etag };
   }
+}
+
+const expireRefreshCooldown = async (bucket) => {
+  const current = await bucket.get(SERVICE_STATUS_REFRESH_LOCK_KEY);
+  const state = JSON.parse(await current.text());
+  state.owner = null;
+  state.leaseExpiresAt = 0;
+  state.inFlightBatch = null;
+  state.nextBatch = 0;
+  state.cooldownUntil = 0;
+  await bucket.put(SERVICE_STATUS_REFRESH_LOCK_KEY, JSON.stringify(state), {
+    httpMetadata: { contentType: "application/json; charset=utf-8" },
+    onlyIf: { etagMatches: current.etag },
+  });
 }
 
 const upstreamResponse = (url) => {
@@ -87,7 +104,11 @@ describe("Worker Service Status R2 snapshot", () => {
     const visited = [];
     let result;
     for (let i = 0; i < batchCount; i += 1) {
-      result = await refreshServiceStatusBatch(bucket, { siteUrl: "https://ip.qfj-homelab.net/" });
+      result = await refreshServiceStatusBatch(bucket, {
+        siteUrl: "https://ip.qfj-homelab.net/",
+        batchIndex: i,
+        runId: "full-sweep-test-0001",
+      });
       visited.push(...result.refreshed);
     }
 
@@ -106,7 +127,7 @@ describe("Worker Service Status R2 snapshot", () => {
     assert.equal(detail.components[0].name, "API");
   });
 
-  it("refreshes a specifically requested batch and returns the updated overview", async () => {
+  it("requires refresh batches to run in order under the same run ID", async () => {
     const bucket = new MemoryBucket();
     const requested = [];
     globalThis.fetch = async (url) => {
@@ -114,45 +135,58 @@ describe("Worker Service Status R2 snapshot", () => {
       return upstreamResponse(url);
     };
 
-    const first = await refreshServiceStatusBatch(bucket, { batchIndex: 0 });
-    const last = await refreshServiceStatusBatch(bucket, { batchIndex: SERVICE_STATUS_BATCH_COUNT - 1 });
-
-    assert.equal(first.totalBatches, SERVICE_STATUS_BATCH_COUNT);
+    const first = await refreshServiceStatusBatch(bucket, {
+      batchIndex: 0, runId: "ordered-sweep-0001",
+    });
+    const outOfOrder = await refreshServiceStatusBatch(bucket, {
+      batchIndex: 2, runId: "ordered-sweep-0001",
+    });
     assert.equal(first.refreshed.length, SERVICE_STATUS_BATCH_SIZE);
+    assert.equal(first.totalBatches, SERVICE_STATUS_BATCH_COUNT);
+    assert.equal(outOfOrder.skipped, true);
+    assert.equal(outOfOrder.skipReason, "batch_out_of_sequence");
+
+    let last;
+    for (let batch = 1; batch < SERVICE_STATUS_BATCH_COUNT; batch += 1) {
+      last = await refreshServiceStatusBatch(bucket, {
+        batchIndex: batch, runId: "ordered-sweep-0001",
+      });
+    }
     assert.equal(last.refreshed.length, STATUS_PROVIDERS.length % SERVICE_STATUS_BATCH_SIZE || SERVICE_STATUS_BATCH_SIZE);
-    assert.equal(first.providers.length, STATUS_PROVIDERS.length);
     assert.equal(last.providers.length, STATUS_PROVIDERS.length);
-    const requestedProviders = [
-      ...STATUS_PROVIDERS.slice(0, SERVICE_STATUS_BATCH_SIZE),
-      ...STATUS_PROVIDERS.slice((SERVICE_STATUS_BATCH_COUNT - 1) * SERVICE_STATUS_BATCH_SIZE),
-    ];
-    const expectedRequests = requestedProviders.reduce(
+    assert.equal(requested.length, STATUS_PROVIDERS.reduce(
       (count, provider) => count + (provider.platform === "incident.io" ? 3 : 2),
       0,
-    );
-    assert.equal(requested.length, expectedRequests);
+    ));
   });
 
-  it("merges concurrent batch writes instead of dropping another batch's results", async () => {
+  it("prevents concurrent visitors from duplicating a live refresh", async () => {
     const bucket = new MemoryBucket();
+    const requested = [];
+    let releaseFetch;
+    const fetchGate = new Promise((resolve) => { releaseFetch = resolve; });
     globalThis.fetch = async (url) => {
-      await new Promise((resolve) => setTimeout(resolve, 1));
+      requested.push(String(url));
+      await fetchGate;
       return upstreamResponse(url);
     };
 
-    await Promise.all([
-      refreshServiceStatusBatch(bucket, { batchIndex: 0 }),
-      refreshServiceStatusBatch(bucket, { batchIndex: 1 }),
-    ]);
+    const leader = refreshServiceStatusBatch(bucket, {
+      batchIndex: 0, runId: "leader-run-0001",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
-    const snapshot = await readServiceStatusSnapshot(bucket);
-    const refreshedIds = new Set([
-      ...STATUS_PROVIDERS.slice(0, SERVICE_STATUS_BATCH_SIZE).map((provider) => provider.id),
-      ...STATUS_PROVIDERS.slice(SERVICE_STATUS_BATCH_SIZE, SERVICE_STATUS_BATCH_SIZE * 2).map((provider) => provider.id),
-    ]);
-    for (const provider of snapshot.providers) {
-      assert.equal(provider.indicator, refreshedIds.has(provider.id) ? "none" : "unknown");
-    }
+    const follower = await refreshServiceStatusBatch(bucket, {
+      batchIndex: 0, runId: "follower-run-0001",
+    });
+    assert.equal(follower.skipped, true);
+    assert.equal(follower.skipReason, "refresh_in_progress");
+    assert.equal(requested.length, 6);
+
+    releaseFetch();
+    const result = await leader;
+    assert.equal(result.refreshed.length, SERVICE_STATUS_BATCH_SIZE);
+    assert.equal(requested.length, 10);
   });
 
   it("fetches a provider's components and incidents live when its detail is opened", async () => {
@@ -172,6 +206,12 @@ describe("Worker Service Status R2 snapshot", () => {
     assert.ok(requested.some((url) => url.endsWith("/api/v2/summary.json")));
     assert.ok(requested.some((url) => url.endsWith("/api/v2/incidents.json")));
     assert.ok(requested.some((url) => url === `${provider.api}/proxy/${new URL(provider.api).host}`));
+
+    const cached = await getServiceStatusDetail(bucket, "chatgpt");
+    assert.deepEqual(cached.components, detail.components);
+    const again = await refreshServiceStatusProviderDetail(bucket, "chatgpt");
+    assert.deepEqual(again.components, detail.components);
+    assert.equal(requested.length, 3, "detail cooldown should serve R2 instead of querying upstream again");
   });
 
   it("retries a transient Replit Statuspage API failure once", async () => {
@@ -201,9 +241,13 @@ describe("Worker Service Status R2 snapshot", () => {
 
     const batchCount = Math.ceil(STATUS_PROVIDERS.length / SERVICE_STATUS_BATCH_SIZE);
     for (let i = 0; i < batchCount; i += 1) {
-      await refreshServiceStatusBatch(bucket);
+      await refreshServiceStatusBatch(bucket, {
+        batchIndex: i,
+        runId: "initial-good-sweep-01",
+      });
     }
 
+    await expireRefreshCooldown(bucket);
     const firstProvider = STATUS_PROVIDERS[0];
     globalThis.fetch = async (url) => {
       if (String(url) === `${firstProvider.api}/api/v2/summary.json`) {
@@ -212,7 +256,10 @@ describe("Worker Service Status R2 snapshot", () => {
       return upstreamResponse(url);
     };
 
-    await refreshServiceStatusBatch(bucket);
+    await refreshServiceStatusBatch(bucket, {
+      batchIndex: 0,
+      runId: "next-good-sweep-0001",
+    });
     const detail = await getServiceStatusDetail(bucket, firstProvider.id);
     assert.equal(detail.indicator, "none");
     assert.equal(detail.components[0].name, "API");
