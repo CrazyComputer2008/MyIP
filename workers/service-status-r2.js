@@ -179,7 +179,6 @@ export async function refreshServiceStatusBatch(bucket, { siteUrl, batchIndex } 
   // the latest snapshot, merge this batch, and retry with its current ETag.
   for (let attempt = 0; attempt < 4; attempt += 1) {
     updatedAt = new Date().toISOString();
-    const baseSnapshot = attempt === 0 ? snapshot : (await readSnapshotState(bucket)).snapshot;
     if (attempt > 0) {
       const latestState = await readSnapshotState(bucket);
       expectedEtag = latestState.etag;
