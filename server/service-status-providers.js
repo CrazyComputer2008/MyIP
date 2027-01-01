@@ -68,7 +68,7 @@ export const STATUS_PROVIDERS = [
     { id: 'linear', name: 'Linear', api: 'https://linearstatus.com', page: 'https://linearstatus.com', platform: 'incident.io' },
     // Stripe's customer-facing status.stripe.com is a homegrown page with a
     // non-Statuspage schema; www.stripestatus.com is its Statuspage mirror,
-    // which exposes the /api/v2 endpoints this poller needs.
+    // which exposes the /api/v2 endpoints the Worker refresh uses.
     { id: 'stripe', name: 'Stripe', api: 'https://www.stripestatus.com', page: 'https://www.stripestatus.com' },
     // rename: "www.npmjs.com website" repeats the domain inside the npm card.
     {
