@@ -228,8 +228,15 @@ Other APIs remain explicitly unavailable until migrated. Health confirms Worker 
 
 ## Service Status in Cloudflare Workers
 
-The Service Status page is backed by a shared snapshot in the existing private `MYIP_DATASETS` R2 bucket (`service-status/snapshot.json`). The Worker serves `/api/service-status` and `/api/service-status/detail` from that snapshot; visitor requests never fan out to the status providers.
+The Service Status page uses the existing private `MYIP_DATASETS` R2 bucket and the shared snapshot object `service-status/snapshot.json`. R2 stores the last-known-good status for every provider, so a temporary upstream failure does not erase a previously retrieved status.
 
-A single Cron Trigger runs every minute and refreshes eight providers per invocation. The list rotates in batches, so the full provider set is refreshed in approximately five minutes. Each invocation processes at most two providers concurrently; each provider uses at most three Statuspage/incident.io requests, keeping concurrent outgoing connections at or below six and upstream subrequests at or below 24 per scheduled invocation. Failed summary fetches retain the last known good status.
+The page performs a live refresh when it opens, when a kept-alive page is shown again after five minutes, and when the user presses **Refresh**. It refreshes every provider rather than waiting for the background rotation. To stay within Cloudflare Workers Free per-invocation limits, the frontend sends the refresh as sequential bounded requests:
 
-The Cron Trigger is configured in `wrangler.jsonc` and uses the existing R2 binding; no new API key, bucket, or paid service is required. After deployment, allow several minutes for the Cron Trigger configuration to propagate and for the first complete rotation to populate the snapshot. Until then, the page returns the known provider list with unknown statuses rather than failing the API request.
+- Each invocation refreshes at most five providers.
+- Each provider uses at most three upstream calls (summary, incidents, and incident.io structure).
+- At most two providers are processed concurrently, so no more than six outgoing connections are waiting for response headers.
+- The full list of 42 providers is refreshed in nine Worker invocations. Each invocation uses at most 15 direct upstream calls, below the Free plan's 50 external subrequest limit.
+
+Each completed batch is written to the shared R2 snapshot, so the page can progressively retain successful results if a later batch fails. Opening a provider card also performs a fresh provider-specific request for its components and recent incidents; it does not rely on the last background copy.
+
+There is no Cron Trigger for Service Status. Checks run on demand when the tool is opened or refreshed, avoiding periodic upstream traffic while nobody is viewing the page. No new bucket, binding, API key, or paid service is required.
