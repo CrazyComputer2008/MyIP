@@ -228,15 +228,17 @@ Other APIs remain explicitly unavailable until migrated. Health confirms Worker 
 
 ## Service Status in Cloudflare Workers
 
-The Service Status page uses the existing private `MYIP_DATASETS` R2 bucket and the shared snapshot object `service-status/snapshot.json`. R2 stores the last-known-good status for every provider, so a temporary upstream failure does not erase a previously retrieved status.
+The Service Status page uses the existing private `MYIP_DATASETS` R2 bucket and the shared snapshot object `service-status/snapshot.json`. R2 stores the last-known-good status and provider details, so a temporary upstream failure does not erase a previously retrieved result.
 
-The page performs a live refresh when it opens, every five minutes while the tool remains active, when a kept-alive page is shown again after five minutes, and when the user presses **Refresh**. The browser-side timer pauses when the user navigates away from the tool. It refreshes every provider rather than waiting for the background rotation. To stay within Cloudflare Workers Free per-invocation limits, the frontend sends the refresh as sequential bounded requests:
+The page requests a live refresh when it opens, every five minutes while the tool remains active, when a kept-alive page is shown again after five minutes, and when the user presses **Refresh**. The browser-side timer pauses when the user navigates away. A refresh is split into sequential Worker requests so each invocation stays within the Workers Free per-invocation subrequest limits:
 
 - Each invocation refreshes at most five providers.
 - Each provider uses at most three upstream calls (summary, incidents, and incident.io structure).
 - At most two providers are processed concurrently, so no more than six outgoing connections are waiting for response headers.
-- The full list of 42 providers is refreshed in nine Worker invocations. Each invocation uses at most 15 direct upstream calls, below the Free plan's 50 external subrequest limit.
+- The current list contains 40 providers and is refreshed in eight Worker invocations. Each invocation uses at most 15 direct upstream calls, below the Free plan's 50 external subrequest limit.
 
-Each completed batch is written to the shared R2 snapshot with an ETag-conditional write. If two visitors refresh different batches simultaneously, a conflicting write re-reads the latest snapshot, merges its own provider results, and retries, so concurrent batches do not silently overwrite each other. The page can also retain successful results if a later batch fails. Opening a provider card also performs a fresh provider-specific request for its components and recent incidents; it does not rely on the last background copy.
+A global R2 coordination object, `service-status/refresh-lock.json`, provides a conditional-write lease. The first visitor acquires the lease and walks the eight batches in order; other visitors receive the shared R2 snapshot instead of repeating the same upstream calls. The lease is renewed after each completed batch, expires if a visitor disappears mid-refresh, and applies a one-minute global cooldown after a complete refresh. Failed batches release the lease with a short retry delay. Snapshot writes remain ETag-conditional so updates from separate provider-detail requests cannot overwrite newer data.
 
-There is no Cron Trigger for Service Status. Checks run on demand when the tool is opened or refreshed, avoiding periodic upstream traffic while nobody is viewing the page. No new bucket, binding, API key, or paid service is required.
+Provider details use per-provider coordination objects under `service-status/detail-locks/`. A provider's component and incident data is already saved during the full overview refresh; expanding a recently checked card reuses that R2 data without another upstream request. When its provider-level check is older than one minute, only one visitor refreshes that provider's detail, writes the result back to the shared snapshot, and applies a one-minute per-provider cooldown. Other visitors reuse the latest stored detail.
+
+There is no Cron Trigger for Service Status. Upstream checks run on demand when the tool is opened or refreshed, and concurrent visitors share the same refresh and R2 cache. No new bucket, binding, API key, or paid service is required.
