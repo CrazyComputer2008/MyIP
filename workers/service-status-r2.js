@@ -5,7 +5,7 @@
 // One Cron invocation refreshes a bounded slice, and the complete snapshot is
 // shared by every colo through the existing MYIP_DATASETS R2 bucket.
 //
-// Five providers per minute means a full cycle completes in about five
+// Five providers per minute means a full cycle completes in about eight
 // minutes. Two providers are processed at once; each can issue at most three
 // upstream requests, keeping concurrent outgoing connections at six.
 
