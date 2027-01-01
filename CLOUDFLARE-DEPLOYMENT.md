@@ -237,6 +237,6 @@ The page performs a live refresh when it opens, every five minutes while the too
 - At most two providers are processed concurrently, so no more than six outgoing connections are waiting for response headers.
 - The full list of 42 providers is refreshed in nine Worker invocations. Each invocation uses at most 15 direct upstream calls, below the Free plan's 50 external subrequest limit.
 
-Each completed batch is written to the shared R2 snapshot, so the page can progressively retain successful results if a later batch fails. Opening a provider card also performs a fresh provider-specific request for its components and recent incidents; it does not rely on the last background copy.
+Each completed batch is written to the shared R2 snapshot with an ETag-conditional write. If two visitors refresh different batches simultaneously, a conflicting write re-reads the latest snapshot, merges its own provider results, and retries, so concurrent batches do not silently overwrite each other. The page can also retain successful results if a later batch fails. Opening a provider card also performs a fresh provider-specific request for its components and recent incidents; it does not rely on the last background copy.
 
 There is no Cron Trigger for Service Status. Checks run on demand when the tool is opened or refreshed, avoiding periodic upstream traffic while nobody is viewing the page. No new bucket, binding, API key, or paid service is required.
