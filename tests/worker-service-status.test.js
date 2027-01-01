@@ -174,6 +174,27 @@ describe("Worker Service Status R2 snapshot", () => {
     assert.ok(requested.some((url) => url === `${provider.api}/proxy/${new URL(provider.api).host}`));
   });
 
+  it("retries a transient Replit Statuspage API failure once", async () => {
+    const bucket = new MemoryBucket();
+    const calls = new Map();
+    globalThis.fetch = async (url) => {
+      const key = String(url);
+      calls.set(key, (calls.get(key) || 0) + 1);
+      if (key === "https://status.replit.com/api/v2/summary.json" && calls.get(key) === 1) {
+        return new Response("temporarily unavailable", { status: 503 });
+      }
+      return upstreamResponse(url);
+    };
+
+    const detail = await refreshServiceStatusProviderDetail(bucket, "replit");
+
+    assert.equal(detail.id, "replit");
+    assert.equal(detail.indicator, "none");
+    assert.ok(detail.components.length > 0);
+    assert.equal(calls.get("https://status.replit.com/api/v2/summary.json"), 2);
+    assert.equal(calls.get("https://status.replit.com/api/v2/incidents.json"), 1);
+  });
+
   it("keeps a last-known-good provider status when its next summary request fails", async () => {
     const bucket = new MemoryBucket();
     globalThis.fetch = async (url) => upstreamResponse(url);
