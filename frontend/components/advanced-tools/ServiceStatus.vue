@@ -259,8 +259,7 @@ const toneIcon = (tone) => TONE_ICON[tone] || CircleHelp;
 
 const loading = ref(true);
 const fetchFailed = ref(false);
-// Wall-clock of the frontend's last overview pull (mount + each Refresh click).
-// Deliberately NOT the backend snapshot's updatedAt — see the template comment.
+// Completion timestamp returned by the last successful live-refresh batch.
 const lastRefreshedAt = ref(null);
 
 // id → { indicator, page, latestIssueAt } from the overview fetch.
@@ -334,8 +333,8 @@ const incidentStatusLabel = (status) => {
 const formatDate = (iso) => unixToDateTime(Date.parse(iso ?? ''), locale.value);
 
 // ── Data loading ────────────────────────────────────────────────────────────
-// Overview is a cheap snapshot read — the backend timer owns the upstream
-// refresh, so this never triggers upstream traffic.
+// The snapshot provides an immediate baseline; the following live sweep
+// refreshes every provider directly from its status API.
 const applyOverview = (json) => {
   const list = Array.isArray(json.providers) ? json.providers : [];
   for (const item of list) {
@@ -406,10 +405,8 @@ const loadOverview = async () => {
   }
 };
 
-// The detail snapshot reads are near-instant (memory + edge cache), so the
-// skeleton would otherwise flash by. Hold it for at least this long. Run the
-// fetch and the floor delay together → total wait is max(fetch, floor), not
-// their sum, so slow fetches aren't further penalized.
+// Live provider-detail requests usually take longer than a snapshot read, but
+// hold the skeleton briefly on fast responses to prevent a one-frame flash.
 const MIN_SKELETON_MS = 1000;
 const floorDelay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -470,9 +467,9 @@ onMounted(() => {
 });
 
 // When a kept-alive page returns after five minutes, run a new live sweep.
- // The first activation follows mount, when no pull has completed yet.
-const SNAPSHOT_INTERVAL_MS = 5 * 60 * 1000;
+// The first activation follows mount, when no pull has completed yet.
+const LIVE_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 onActivated(() => {
-  if (lastRefreshedAt.value && Date.now() - lastRefreshedAt.value >= SNAPSHOT_INTERVAL_MS) reload();
+  if (lastRefreshedAt.value && Date.now() - lastRefreshedAt.value >= LIVE_REFRESH_INTERVAL_MS) reload();
 });
 </script>
