@@ -484,7 +484,7 @@ onMounted(() => {
 });
 
 onActivated(() => {
-  if (lastRefreshedAt.value && Date.now() - lastRefreshedAt.value >= LIVE_REFRESH_INTERVAL_MS) reload();
+  if (!loading.value && lastRefreshedAt.value && Date.now() - lastRefreshedAt.value >= LIVE_REFRESH_INTERVAL_MS) reload();
   startAutoRefresh();
 });
 onDeactivated(stopAutoRefresh);
