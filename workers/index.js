@@ -207,7 +207,8 @@ app.get("/api/_worker/health", async (_req, res) => {
       "asn-profile",
       "asn-history",
       "asn-connectivity",
-      "report"
+      "report",
+      "service-status"
     ]
   });
 });

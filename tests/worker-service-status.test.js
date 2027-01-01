@@ -10,6 +10,7 @@ import {
   refreshServiceStatusBatch,
 } from "../workers/service-status-r2.js";
 import { STATUS_PROVIDERS } from "../server/service-status-providers.js";
+import { setUpstreamUserAgent } from "../common/fetch-with-timeout.js";
 
 class MemoryBucket {
   value = null;
@@ -26,16 +27,22 @@ class MemoryBucket {
   }
 }
 
-const upstreamResponse = () => new Response(JSON.stringify({
-  status: { indicator: "none" },
-  components: [{ id: "api", name: "API", status: "operational" }],
-  incidents: [],
-  summary: { structure: { items: [] }, affected_components: [] },
-}), { status: 200, headers: { "Content-Type": "application/json" } });
+const upstreamResponse = (url) => {
+  const host = new URL(url).host;
+  const provider = STATUS_PROVIDERS.find((item) => new URL(item.api).host === host);
+  const names = provider?.components?.include ?? ["API"];
+  return new Response(JSON.stringify({
+    status: { indicator: "none" },
+    components: names.map((name) => ({ id: name, name, status: "operational" })),
+    incidents: [],
+    summary: { structure: { items: [] }, affected_components: [] },
+  }), { status: 200, headers: { "Content-Type": "application/json" } });
+};
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  setUpstreamUserAgent(null);
 });
 
 describe("Worker Service Status R2 snapshot", () => {
@@ -56,7 +63,7 @@ describe("Worker Service Status R2 snapshot", () => {
     const requested = [];
     globalThis.fetch = async (url) => {
       requested.push(String(url));
-      return upstreamResponse();
+      return upstreamResponse(url);
     };
 
     const batchCount = Math.ceil(STATUS_PROVIDERS.length / SERVICE_STATUS_BATCH_SIZE);
@@ -96,7 +103,7 @@ describe("Worker Service Status R2 snapshot", () => {
       if (String(url) === `${firstProvider.api}/api/v2/summary.json`) {
         return new Response("upstream unavailable", { status: 503 });
       }
-      return upstreamResponse();
+      return upstreamResponse(url);
     };
 
     await refreshServiceStatusBatch(bucket);
@@ -110,7 +117,7 @@ describe("Worker Service Status R2 snapshot", () => {
     let calls = 0;
     globalThis.fetch = async () => {
       calls += 1;
-      return upstreamResponse();
+      return upstreamResponse(url);
     };
 
     await getServiceStatusOverview(bucket);
