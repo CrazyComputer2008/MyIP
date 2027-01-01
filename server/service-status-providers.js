@@ -16,8 +16,8 @@
 // `platform` — 'incident.io': components come from the native `/proxy/<host>`
 //              structure, since the compat summary flattens groups away.
 //
-// This list lives backend-side: the poller (server/service-status-store.js)
-// walks it on a fixed schedule and caches the result in memory, so the
+// This list lives backend-side. The Worker refreshes it in bounded batches
+// when the Service Status page opens or the user requests a refresh, so the
 // upstream origins never reach the shipped frontend bundle.
 
 export const STATUS_PROVIDERS = [
