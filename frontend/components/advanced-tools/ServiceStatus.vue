@@ -135,12 +135,8 @@
       </div>
     </section>
 
-    <!-- Bottom RefreshAll button (action color + Spinner standard) + the
-         time of the frontend's last pull. We show *our last fetch* time, not
-         the backend snapshot's: the poller refreshes on its own 5-min cadence,
-         so surfacing its timestamp would leave the time (and content) looking
-         frozen after a manual refresh. Seconds are included so back-to-back
-         clicks within the same minute still visibly advance. -->
+    <!-- Refresh all providers from their upstream status APIs; show the
+         completion time of the most recent full live refresh. -->
     <div class="flex flex-col items-center gap-2 pt-2">
       <Button variant="action" :disabled="loading" class="cursor-pointer" :class="[isMobile ? 'w-full' : 'w-64']"
         @click="refresh">
@@ -164,15 +160,16 @@
 // so the cards always render — even if our API is unreachable, each card just
 // falls back to a "status unavailable" state instead of the grid vanishing.
 //
-// The backend polls every provider on a fixed 5-minute schedule and caches the
-// result in memory. Two cheap snapshot-read endpoints back this view:
-//   /api/service-status         → overview (status + page per provider, updatedAt)
-//   /api/service-status/detail  → one provider's sub-services + incidents (on expand)
-// so the initial load stays light and detail is pulled only when a card opens.
+// R2 holds the shared last-known-good snapshot. On page entry and when the
+// user presses Refresh, the client runs every bounded refresh batch in order:
+//   POST /api/service-status/refresh?batch=N → refresh up to five providers
+//   GET  /api/service-status                → read the shared snapshot
+// Expanding a provider calls its upstream status API for live components and
+// incidents. Each batch stays within the Workers Free subrequest/connection
+// limits instead of fanning out to every provider in one invocation.
 //
-// Not wired into the homepage's global-refresh orchestrator: it loads on
-// mount, again when shown after a backend refresh cycle (the page is kept
-// alive), and on the bottom Refresh button.
+// Not wired into the homepage's global-refresh orchestrator: it performs a
+// full live sweep on mount, after a long keep-alive suspension, and on Refresh.
 import { ref, reactive, computed, onMounted, onActivated } from 'vue';
 import { useMainStore } from '@/store';
 import { useI18n } from 'vue-i18n';
@@ -339,27 +336,73 @@ const formatDate = (iso) => unixToDateTime(Date.parse(iso ?? ''), locale.value);
 // ── Data loading ────────────────────────────────────────────────────────────
 // Overview is a cheap snapshot read — the backend timer owns the upstream
 // refresh, so this never triggers upstream traffic.
+const applyOverview = (json) => {
+  const list = Array.isArray(json.providers) ? json.providers : [];
+  for (const item of list) {
+    statusById[item.id] = {
+      indicator: item.indicator, page: item.page, latestIssueAt: item.latestIssueAt ?? null,
+    };
+  }
+  return list.length > 0;
+};
+
+// Load the saved snapshot first for a quick baseline, then refresh all
+// provider batches sequentially. A batch is intentionally a separate Worker
+// invocation so each stays below the Free-plan subrequest ceiling.
 const loadOverview = async () => {
   loading.value = true;
+  let hasData = false;
+  let lastUpdatedAt = null;
+
   try {
-    const res = await fetchWithTimeout('/api/service-status', { timeoutMs: 10000 });
-    if (!res.ok) throw new Error(`status ${res.status}`);
-    const json = await res.json();
-    const list = Array.isArray(json.providers) ? json.providers : [];
-    for (const item of list) {
-      statusById[item.id] = {
-        indicator: item.indicator, page: item.page, latestIssueAt: item.latestIssueAt ?? null,
-      };
+    const snapshotRes = await fetchWithTimeout('/api/service-status', {
+      timeoutMs: 10000, cache: 'no-store',
+    });
+    if (snapshotRes.ok) {
+      const snapshot = await snapshotRes.json();
+      hasData = applyOverview(snapshot) || hasData;
+      lastUpdatedAt = snapshot.updatedAt || lastUpdatedAt;
+    }
+  } catch {
+    // A live batch can still succeed when the snapshot has not been created yet.
+  }
+
+  try {
+    let totalBatches = null;
+    for (let batch = 0; totalBatches === null || batch < totalBatches; batch += 1) {
+      if (batch >= 20) throw new Error('Unexpected Service Status batch count');
+      const res = await fetchWithTimeout(`/api/service-status/refresh?batch=${batch}`, {
+        method: 'POST',
+        timeoutMs: 30000,
+      });
+      if (!res.ok) throw new Error(`status ${res.status}`);
+      const json = await res.json();
+      if (!Array.isArray(json.providers) || !Number.isInteger(json.totalBatches) || json.totalBatches < 1) {
+        throw new Error('Invalid Service Status refresh response');
+      }
+      if (totalBatches === null) totalBatches = json.totalBatches;
+      if (json.totalBatches !== totalBatches) throw new Error('Service Status batch count changed mid-refresh');
+      hasData = applyOverview(json) || hasData;
+      lastUpdatedAt = json.updatedAt || lastUpdatedAt;
     }
     fetchFailed.value = false;
   } catch {
-    // Keep the cards; mark every one as "status unavailable".
-    fetchFailed.value = true;
+    // Preserve any completed batches and fall back to the latest shared snapshot.
+    try {
+      const res = await fetchWithTimeout('/api/service-status', {
+        timeoutMs: 10000, cache: 'no-store',
+      });
+      if (!res.ok) throw new Error(`status ${res.status}`);
+      const json = await res.json();
+      hasData = applyOverview(json) || hasData;
+      lastUpdatedAt = json.updatedAt || lastUpdatedAt;
+    } catch {
+      // Keep the cards and show unavailable only when no usable data was read.
+    }
+    fetchFailed.value = !hasData;
   } finally {
     loading.value = false;
-    // Stamp the pull time on every completed attempt (success or failure), so
-    // the displayed time always advances when the user hits Refresh.
-    lastRefreshedAt.value = new Date();
+    lastRefreshedAt.value = lastUpdatedAt ? new Date(lastUpdatedAt) : new Date();
   }
 };
 
@@ -370,9 +413,9 @@ const loadOverview = async () => {
 const MIN_SKELETON_MS = 1000;
 const floorDelay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Lazy per-provider detail loader: one request returns both the sub-services
-// and the recent incidents (a user who opens a card looks at both). Guards
-// against duplicate fetches; a successful result is cached until refresh, while
+// Live per-provider detail loader: one request refreshes the sub-services and
+// recent incidents from that provider when the user opens a card. Guards
+// against duplicate fetches; a successful result is cached locally until the next full refresh, while
 // an error leaves `loaded` false so re-expanding retries. An answer from
 // before a reload is dropped: stored, a reopened card would skip its fetch.
 let detailEpoch = 0;
@@ -426,9 +469,8 @@ onMounted(() => {
   loadOverview();
 });
 
-// The backend republishes its snapshot every 5 minutes; a cached page shown
-// again after that long is as stale as a fresh mount would be. The first
-// activation follows the mount, when no pull has completed yet.
+// When a kept-alive page returns after five minutes, run a new live sweep.
+ // The first activation follows mount, when no pull has completed yet.
 const SNAPSHOT_INTERVAL_MS = 5 * 60 * 1000;
 onActivated(() => {
   if (lastRefreshedAt.value && Date.now() - lastRefreshedAt.value >= SNAPSHOT_INTERVAL_MS) reload();
