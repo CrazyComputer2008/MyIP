@@ -422,7 +422,7 @@ const loadDetail = async (id) => {
   detailState[id] = { loading: true, error: false, loaded: false, components: [], incidents: [] };
   try {
     const [res] = await Promise.all([
-      fetchWithTimeout(`/api/service-status/detail?id=${id}`, { timeoutMs: 10000 }),
+      fetchWithTimeout(`/api/service-status/detail?id=${id}`, { timeoutMs: 25000 }),
       floorDelay(MIN_SKELETON_MS),
     ]);
     if (!res.ok) throw new Error(`status ${res.status}`);
