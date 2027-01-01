@@ -160,13 +160,10 @@
 // so the cards always render — even if our API is unreachable, each card just
 // falls back to a "status unavailable" state instead of the grid vanishing.
 //
-// R2 holds the shared last-known-good snapshot. On page entry and when the
-// user presses Refresh, the client runs every bounded refresh batch in order:
-//   POST /api/service-status/refresh?batch=N → refresh up to five providers
-//   GET  /api/service-status                → read the shared snapshot
-// Expanding a provider calls its upstream status API for live components and
-// incidents. Each batch stays within the Workers Free subrequest/connection
-// limits instead of fanning out to every provider in one invocation.
+// R2 holds the shared last-known-good snapshot and distributed refresh locks.
+// On page entry / manual refresh, one visitor acquires the global lease and
+// walks every bounded batch. Concurrent visitors receive the same R2 snapshot.
+// Detail requests use a per-provider lock and are cached back into the snapshot.
 //
 // Not wired into the homepage's global-refresh orchestrator: it performs a
 // full live sweep on mount, after a long keep-alive suspension, and on Refresh.
@@ -345,48 +342,42 @@ const applyOverview = (json) => {
   return list.length > 0;
 };
 
-// Load the saved snapshot first for a quick baseline, then refresh all
-// provider batches sequentially. A batch is intentionally a separate Worker
-// invocation so each stays below the Free-plan subrequest ceiling.
+// Ask the Worker to start a globally coordinated refresh. The first visitor
+// acquires the R2 lease and walks the bounded batches; concurrent visitors
+// receive the shared snapshot and do not duplicate upstream requests.
 const loadOverview = async () => {
   loading.value = true;
   let hasData = false;
   let lastUpdatedAt = null;
 
   try {
-    const snapshotRes = await fetchWithTimeout('/api/service-status', {
-      timeoutMs: 10000, cache: 'no-store',
-    });
-    if (snapshotRes.ok) {
-      const snapshot = await snapshotRes.json();
-      hasData = applyOverview(snapshot) || hasData;
-      lastUpdatedAt = snapshot.updatedAt || lastUpdatedAt;
-    }
-  } catch {
-    // A live batch can still succeed when the snapshot has not been created yet.
-  }
-
-  try {
+    const runId = crypto.randomUUID().replaceAll('-', '');
     let totalBatches = null;
     for (let batch = 0; totalBatches === null || batch < totalBatches; batch += 1) {
       if (batch >= 20) throw new Error('Unexpected Service Status batch count');
-      const res = await fetchWithTimeout(`/api/service-status/refresh?batch=${batch}`, {
-        method: 'POST',
-        timeoutMs: 30000,
-      });
+      const res = await fetchWithTimeout(
+        `/api/service-status/refresh?batch=${batch}&runId=${runId}`,
+        { method: 'POST', timeoutMs: 30000 },
+      );
       if (!res.ok) throw new Error(`status ${res.status}`);
       const json = await res.json();
-      if (!Array.isArray(json.providers) || !Number.isInteger(json.totalBatches) || json.totalBatches < 1) {
-        throw new Error('Invalid Service Status refresh response');
+      if (!Array.isArray(json.providers)) throw new Error('Invalid Service Status refresh response');
+      hasData = applyOverview(json) || hasData;
+      lastUpdatedAt = json.updatedAt || lastUpdatedAt;
+
+      // Another visitor is refreshing, or the global cooldown is active.
+      // The response already contains the shared R2 snapshot; stop here.
+      if (json.skipped) break;
+
+      if (!Number.isInteger(json.totalBatches) || json.totalBatches < 1) {
+        throw new Error('Invalid Service Status batch count');
       }
       if (totalBatches === null) totalBatches = json.totalBatches;
       if (json.totalBatches !== totalBatches) throw new Error('Service Status batch count changed mid-refresh');
-      hasData = applyOverview(json) || hasData;
-      lastUpdatedAt = json.updatedAt || lastUpdatedAt;
     }
-    fetchFailed.value = false;
+    fetchFailed.value = !hasData;
   } catch {
-    // Preserve any completed batches and fall back to the latest shared snapshot.
+    // Fall back to the last shared snapshot if a refresh invocation fails.
     try {
       const res = await fetchWithTimeout('/api/service-status', {
         timeoutMs: 10000, cache: 'no-store',
