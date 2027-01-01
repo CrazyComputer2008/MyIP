@@ -230,7 +230,7 @@ Other APIs remain explicitly unavailable until migrated. Health confirms Worker 
 
 The Service Status page uses the existing private `MYIP_DATASETS` R2 bucket and the shared snapshot object `service-status/snapshot.json`. R2 stores the last-known-good status for every provider, so a temporary upstream failure does not erase a previously retrieved status.
 
-The page performs a live refresh when it opens, when a kept-alive page is shown again after five minutes, and when the user presses **Refresh**. It refreshes every provider rather than waiting for the background rotation. To stay within Cloudflare Workers Free per-invocation limits, the frontend sends the refresh as sequential bounded requests:
+The page performs a live refresh when it opens, every five minutes while the tool remains active, when a kept-alive page is shown again after five minutes, and when the user presses **Refresh**. The browser-side timer pauses when the user navigates away from the tool. It refreshes every provider rather than waiting for the background rotation. To stay within Cloudflare Workers Free per-invocation limits, the frontend sends the refresh as sequential bounded requests:
 
 - Each invocation refreshes at most five providers.
 - Each provider uses at most three upstream calls (summary, incidents, and incident.io structure).
