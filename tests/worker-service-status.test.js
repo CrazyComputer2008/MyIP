@@ -125,6 +125,12 @@ describe("Worker Service Status R2 snapshot", () => {
     assert.ok(snapshot.providers.every((provider) => provider.indicator === "none"));
     const detail = await getServiceStatusDetail(bucket, STATUS_PROVIDERS[0].id);
     assert.equal(detail.components[0].name, "API");
+    assert.ok(detail.checkedAt);
+
+    const callsBeforeDetailReuse = requested.length;
+    const reusedDetail = await refreshServiceStatusProviderDetail(bucket, STATUS_PROVIDERS[0].id);
+    assert.equal(reusedDetail.components[0].name, "API");
+    assert.equal(requested.length, callsBeforeDetailReuse, "recent overview details should not be fetched twice");
 
     const callsBeforeCooldownCheck = requested.length;
     const cooldown = await refreshServiceStatusBatch(bucket, {
