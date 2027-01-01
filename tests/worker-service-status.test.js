@@ -16,16 +16,31 @@ import { setUpstreamUserAgent } from "../common/fetch-with-timeout.js";
 
 class MemoryBucket {
   value = null;
+  etag = null;
+  version = 0;
 
   async get(key) {
     assert.equal(key, SERVICE_STATUS_OBJECT_KEY);
-    return this.value === null ? null : { text: async () => this.value };
+    return this.value === null
+      ? null
+      : { text: async () => this.value, etag: this.etag };
   }
 
   async put(key, value, options) {
     assert.equal(key, SERVICE_STATUS_OBJECT_KEY);
     assert.equal(options.httpMetadata.contentType, "application/json; charset=utf-8");
+
+    const condition = options.onlyIf;
+    if (condition?.etagMatches && (!this.value || this.etag !== condition.etagMatches)) {
+      return null;
+    }
+    if (condition?.etagDoesNotMatch === "*" && this.value !== null) {
+      return null;
+    }
+
     this.value = String(value);
+    this.etag = `etag-${++this.version}`;
+    return { etag: this.etag };
   }
 }
 
@@ -116,6 +131,28 @@ describe("Worker Service Status R2 snapshot", () => {
       0,
     );
     assert.equal(requested.length, expectedRequests);
+  });
+
+  it("merges concurrent batch writes instead of dropping another batch's results", async () => {
+    const bucket = new MemoryBucket();
+    globalThis.fetch = async (url) => {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      return upstreamResponse(url);
+    };
+
+    await Promise.all([
+      refreshServiceStatusBatch(bucket, { batchIndex: 0 }),
+      refreshServiceStatusBatch(bucket, { batchIndex: 1 }),
+    ]);
+
+    const snapshot = await readServiceStatusSnapshot(bucket);
+    const refreshedIds = new Set([
+      ...STATUS_PROVIDERS.slice(0, SERVICE_STATUS_BATCH_SIZE).map((provider) => provider.id),
+      ...STATUS_PROVIDERS.slice(SERVICE_STATUS_BATCH_SIZE, SERVICE_STATUS_BATCH_SIZE * 2).map((provider) => provider.id),
+    ]);
+    for (const provider of snapshot.providers) {
+      assert.equal(provider.indicator, refreshedIds.has(provider.id) ? "none" : "unknown");
+    }
   });
 
   it("fetches a provider's components and incidents live when its detail is opened", async () => {
