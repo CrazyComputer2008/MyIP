@@ -11,6 +11,7 @@ import bigdatacloudHandler, { isConfigured as isBigdatacloudConfigured } from '.
 import ipapiisHandler, { isConfigured as isIpapiisConfigured } from './ipapi-is.js';
 import ip2locationioHandler, { isConfigured as isIp2locationioConfigured } from './ip2location-io.js';
 import maxmindHandler from './maxmind.js';
+import ipInfoHandler, { isConfigured as isIpInfoConfigured } from './ipinfo.js';
 import ipCheckingHandler from './ipcheck-ing.js';
 
 const ONE_DAY = 24 * 60 * 60;
@@ -26,7 +27,8 @@ export const IP_SOURCES = Object.freeze([
     { key: 'bigdatacloud', handler: bigdatacloudHandler, isConfigured: isBigdatacloudConfigured, cacheSeconds: ONE_DAY },
     { key: 'ipapiis', handler: ipapiisHandler, isConfigured: isIpapiisConfigured, cacheSeconds: ONE_DAY },
     { key: 'ip2locationio', handler: ip2locationioHandler, isConfigured: isIp2locationioConfigured, cacheSeconds: ONE_DAY },
-    { key: 'maxmind', handler: maxmindHandler, gates: [requireOfflineData([isMaxMindReady])], cacheSeconds: ONE_DAY },
+    { key: 'maxmind', handler: maxmindHandler, isAvailable: isMaxMindReady, gates: [requireOfflineData([isMaxMindReady])], cacheSeconds: ONE_DAY },
+    { key: 'ipinfo', handler: ipInfoHandler, isConfigured: isIpInfoConfigured, cacheSeconds: ONE_DAY },
     // No cacheSeconds: it answers per signed-in user, so it stays no-store.
     {
         key: 'ipchecking', handler: ipCheckingHandler, isConfigured: isIpCheckingApiConfigured, configFlag: 'ipChecking',
@@ -36,7 +38,7 @@ export const IP_SOURCES = Object.freeze([
 
 export const IP_SOURCE_KEYS = Object.freeze(IP_SOURCES.map((s) => s.key));
 
-// The /api/configs flags of the sources that need configuration, read now.
+// The /api/configs availability flags: provider credentials and data-backed sources.
 export const ipSourceFlags = () => Object.fromEntries(IP_SOURCES
-    .filter((s) => s.isConfigured)
-    .map((s) => [s.configFlag ?? s.key, Boolean(s.isConfigured())]));
+    .filter((s) => s.isConfigured || s.isAvailable)
+    .map((s) => [s.configFlag ?? s.key, Boolean((s.isAvailable ?? s.isConfigured)())]));

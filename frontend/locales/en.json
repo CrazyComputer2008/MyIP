@@ -1166,8 +1166,7 @@
     "SecurityChecklist": "Guide to securing your digital life",
     "PersonaCheck": "Compare what sites see against the country you want to look local to",
     "IpBlocklist": "See whether an IP is on spam, abuse, proxy or VPN blocklists",
-    "CyberAtlas": "See which of the 16 Cyber Archetypes you are",
-    "RpkiCheck": "Validate an IP prefix and its BGP origin against RPKI"
+    "CyberAtlas": "See which of the 16 Cyber Archetypes you are"
   },
   "macchecker": {
     "Title": "MAC Lookup",

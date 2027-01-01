@@ -5,9 +5,11 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import { IP_SOURCES, IP_SOURCE_KEYS, ipSourceFlags } from '../api/ip-sources.js';
 import { IP_DATABASES } from '../frontend/data/ip-databases.js';
+import { isMaxMindReady } from '../server/datasets/maxmind-service.js';
 
 const ENV_KEYS = [
     'IPLOCATE_IO_API_KEY', 'BIGDATACLOUD_API_KEY', 'IP2LOCATION_API_KEY', 'IPAPIIS_API_KEY',
+    'IPINFO_API_KEY', 'IPINFO_API_TOKEN',
     'IPCHECKING_API' + '_KEY', 'IPCHECKING_API' + '_ENDPOINT',
 ];
 let envBackup = {};
@@ -30,8 +32,8 @@ const keysWhere = (test) => IP_SOURCES.filter(test).map((s) => s.key);
 const flagOf = (source) => source.configFlag ?? source.key;
 
 describe('IP_SOURCES', () => {
-    it('lists the seven geo routes once each, in order', () => {
-        assert.deepEqual(IP_SOURCE_KEYS, ['iplocate', 'ipapicom', 'bigdatacloud', 'ipapiis', 'ip2locationio', 'maxmind', 'ipchecking']);
+    it('lists the eight geo routes once each, in order', () => {
+        assert.deepEqual(IP_SOURCE_KEYS, ['iplocate', 'ipapicom', 'bigdatacloud', 'ipapiis', 'ip2locationio', 'maxmind', 'ipinfo', 'ipchecking']);
         assert.equal(new Set(IP_SOURCE_KEYS).size, IP_SOURCE_KEYS.length);
         assert.ok(Object.isFrozen(IP_SOURCES) && Object.isFrozen(IP_SOURCE_KEYS));
     });
@@ -41,8 +43,10 @@ describe('IP_SOURCES', () => {
     });
 
     it('marks only the sources that need configuration', () => {
-        assert.deepEqual(keysWhere((s) => s.isConfigured).sort(), ['bigdatacloud', 'ip2locationio', 'ipapiis', 'ipchecking', 'iplocate']);
+        assert.deepEqual(keysWhere((s) => s.isConfigured).sort(), ['bigdatacloud', 'ip2locationio', 'ipapiis', 'ipchecking', 'ipinfo', 'iplocate']);
         for (const source of IP_SOURCES.filter((s) => s.isConfigured)) assert.equal(typeof source.isConfigured, 'function');
+        assert.deepEqual(keysWhere((s) => s.isAvailable), ['maxmind']);
+        for (const source of IP_SOURCES.filter((s) => s.isAvailable)) assert.equal(typeof source.isAvailable, 'function');
         assert.deepEqual(keysWhere((s) => s.configFlag), ['ipchecking']);
     });
 
@@ -64,8 +68,11 @@ describe('IP_SOURCES', () => {
 });
 
 describe('ipSourceFlags', () => {
-    it('reports one false flag per configurable source when nothing is set', () => {
-        assert.deepEqual(ipSourceFlags(), { iplocate: false, bigdatacloud: false, ipapiis: false, ip2locationio: false, ipChecking: false });
+    it('reports provider flags and the current MaxMind data availability', () => {
+        assert.deepEqual(ipSourceFlags(), {
+            iplocate: false, bigdatacloud: false, ipapiis: false, ip2locationio: false,
+            maxmind: Boolean(isMaxMindReady()), ipinfo: false, ipChecking: false,
+        });
     });
 
     it('follows the env at call time', () => {
@@ -73,9 +80,17 @@ describe('ipSourceFlags', () => {
         process.env.IP2LOCATION_API_KEY = 'k';
         process.env.IPAPIIS_API_KEY = 'k';
         process.env['IPCHECKING_API' + '_KEY'] = 'k';
-        assert.deepEqual(ipSourceFlags(), { iplocate: true, bigdatacloud: false, ipapiis: true, ip2locationio: true, ipChecking: false });
+        assert.deepEqual(ipSourceFlags(), {
+            iplocate: true, bigdatacloud: false, ipapiis: true, ip2locationio: true,
+            maxmind: Boolean(isMaxMindReady()), ipinfo: false, ipChecking: false,
+        });
         process.env['IPCHECKING_API' + '_ENDPOINT'] = 'https://upstream.invalid';
         assert.equal(ipSourceFlags().ipChecking, true);
+        process.env.IPINFO_API_KEY = 'k';
+        assert.equal(ipSourceFlags().ipinfo, true);
+        delete process.env.IPINFO_API_KEY;
+        process.env.IPINFO_API_TOKEN = 'legacy';
+        assert.equal(ipSourceFlags().ipinfo, true);
         process.env.BIGDATACLOUD_API_KEY = 'k';
         assert.equal(ipSourceFlags().bigdatacloud, true);
         delete process.env.IPLOCATE_IO_API_KEY;
@@ -100,7 +115,7 @@ describe('frontend IP_DATABASES match the registry', () => {
     it('gates a frontend row on the registry flag exactly when the source needs configuration', () => {
         for (const db of IP_DATABASES) {
             const source = IP_SOURCES.find((s) => s.key === keyOfUrl(db.url));
-            assert.equal(db.configKey, source.isConfigured ? flagOf(source) : undefined, db.text);
+            assert.equal(db.configKey, (source.isConfigured || source.isAvailable) ? flagOf(source) : undefined, db.text);
         }
     });
 });

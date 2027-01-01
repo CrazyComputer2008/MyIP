@@ -263,7 +263,7 @@ describe('store — preference edits and account sync', () => {
 
   it('the config-driven IP source fallback refreshes its hash unstamped and counts no edit', async () => {
     const realFetch = globalThis.fetch;
-    globalThis.fetch = async () => ({ ok: true, json: async () => ({ ipChecking: false }) });
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ ipChecking: false, maxmind: true, ipinfo: false }) });
     try {
       const s = useMainStore();
       s.loadPreferences();
@@ -824,7 +824,7 @@ describe('store — URL preference overrides', () => {
 
   it('the configs migration moves only the stored source and keeps the override', async () => {
     const realFetch = globalThis.fetch;
-    globalThis.fetch = async () => ({ ok: true, json: async () => ({ ipChecking: false }) });
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ ipChecking: false, maxmind: true, ipinfo: false }) });
     try {
       const s = storeAt('?ipdb=maxmind');
       s.loadPreferences();

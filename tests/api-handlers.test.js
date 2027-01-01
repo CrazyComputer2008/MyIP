@@ -165,7 +165,7 @@ describe('configs handler', () => {
         const res = createResponse();
         configsHandler(createRequest(), res);
         assert.equal(res.statusCode, 200);
-        const flags = ['map', 'iplocate', 'bigdatacloud', 'ipChecking', 'ip2locationio', 'cloudFlare', 'ipapiis', 'reportSharing', 'userStorage'];
+        const flags = ['map', 'iplocate', 'bigdatacloud', 'ipChecking', 'ip2locationio', 'cloudFlare', 'ipapiis', 'reportSharing', 'userStorage', 'maxmind', 'ipinfo'];
         for (const key of flags) {
             assert.equal(typeof res.body[key], 'boolean');
         }
@@ -941,7 +941,7 @@ describe('bulk-lookup handler', () => {
 
     it(`rejects more than ${BULK_LOOKUP_MAX_IPS} entries`, () => {
         const ips = Array.from({ length: BULK_LOOKUP_MAX_IPS + 1 }, (_, i) => `8.8.8.${i + 1}`);
-        assert.equal(BULK_LOOKUP_MAX_IPS, 200);
+        assert.equal(BULK_LOOKUP_MAX_IPS, 40);
         assert.equal(post({ ips }).statusCode, 400);
         assert.equal(lookups.length, 0);
     });

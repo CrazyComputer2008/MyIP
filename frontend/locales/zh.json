@@ -1166,8 +1166,7 @@
     "SecurityChecklist": "全面的数字生活安全检查清单",
     "PersonaCheck": "把网站看到的你，和你想扮成的本地人做对照",
     "IpBlocklist": "查看 IP 是否出现在垃圾邮件、滥用、代理或 VPN 黑名单上",
-    "CyberAtlas": "看看你是 16 个赛博人格中的哪一个",
-    "RpkiCheck": "检查 IP 所属 BGP 前缀及起源 ASN 的 RPKI 授权状态"
+    "CyberAtlas": "看看你是 16 个赛博人格中的哪一个"
   },
   "macchecker": {
     "Title": "MAC 地址查询",

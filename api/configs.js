@@ -13,7 +13,7 @@ export default (req, res) => {
 
     const envConfigs = {
         map: process.env.GOOGLE_MAP_API_KEY,
-        // One flag per IP source that needs configuration (api/ip-sources.js).
+        // One availability flag per IP source (api/ip-sources.js).
         ...ipSourceFlags(),
         // CLOUDFLARE_API is the pre-rename spelling — keep reading it so
         // existing deployments keep their features on upgrade.
