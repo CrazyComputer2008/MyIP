@@ -238,14 +238,19 @@ app.get("/api/configs", publicCache(60 * 60), async (_req, res) => {
 app.post("/api/service-status/refresh", async (req, res) => {
   const rawBatch = req.query.batch;
   const batchIndex = typeof rawBatch === "string" ? Number(rawBatch) : NaN;
+  const runId = req.query.runId;
   if (!Number.isInteger(batchIndex) || batchIndex < 0 || batchIndex >= SERVICE_STATUS_BATCH_COUNT) {
     return res.status(400).json({ error: "Invalid Service Status batch" });
+  }
+  if (typeof runId !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(runId)) {
+    return res.status(400).json({ error: "Invalid Service Status refresh run ID" });
   }
 
   try {
     res.json(await refreshServiceStatusBatch(env.MYIP_DATASETS, {
       siteUrl: process.env.VITE_SITE_URL || "https://ip.qfj-homelab.net",
-      batchIndex
+      batchIndex,
+      runId
     }));
   } catch (error) {
     console.error("MyIP Service Status live refresh error:", error);
