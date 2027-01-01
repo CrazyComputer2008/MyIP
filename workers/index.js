@@ -253,7 +253,7 @@ app.post("/api/service-status/refresh", async (req, res) => {
   }
 });
 
-app.get("/api/service-status", publicCache(5), async (_req, res) => {
+app.get("/api/service-status", async (_req, res) => {
   try {
     res.json(await getServiceStatusOverview(env.MYIP_DATASETS));
   } catch (error) {
