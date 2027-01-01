@@ -181,12 +181,12 @@ describe("Worker Service Status R2 snapshot", () => {
     });
     assert.equal(follower.skipped, true);
     assert.equal(follower.skipReason, "refresh_in_progress");
-    assert.equal(requested.length, 6);
+    assert.equal(requested.length, 5);
 
     releaseFetch();
     const result = await leader;
     assert.equal(result.refreshed.length, SERVICE_STATUS_BATCH_SIZE);
-    assert.equal(requested.length, 10);
+    assert.equal(requested.length, 12);
   });
 
   it("fetches a provider's components and incidents live when its detail is opened", async () => {
