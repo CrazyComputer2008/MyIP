@@ -11,11 +11,13 @@
     "nodejs_compat_populate_process_env"
   ],
   "vars": {
+    "ALLOWED_DOMAINS": "ip.qfj-homelab.net",
+    "CLOUDFLARE_ACCOUNT_ID": "6bb36c969373dd4605844d567264dfbc",
+    "CLOUDFLARE_KV_NAMESPACE_ID": "27a210efcb264057ab38fe57082d8e2a",
     "LOG_FORMAT": "json",
     "LOG_LEVEL": "info",
-    "VITE_SITE_URL": "https://ip.qfj-homelab.net",
-    "ALLOWED_DOMAINS": "ip.qfj-homelab.net",
-    "RIPESTAT_SOURCE_APP": "myip-ip.qfj-homelab.net"
+    "RIPESTAT_SOURCE_APP": "myip-ip.qfj-homelab.net",
+    "VITE_SITE_URL": "https://ip.qfj-homelab.net"
   },
   "secrets": {
     "required": [
