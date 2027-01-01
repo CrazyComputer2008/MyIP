@@ -47,19 +47,26 @@ const normalizeSnapshot = (value) => {
   };
 };
 
-export async function readServiceStatusSnapshot(bucket) {
+async function readSnapshotState(bucket) {
   if (!bucket || typeof bucket.get !== "function") {
     throw new Error("MYIP_DATASETS R2 binding is unavailable");
   }
 
   const object = await bucket.get(SERVICE_STATUS_OBJECT_KEY);
-  if (!object) return emptySnapshot();
+  if (!object) return { snapshot: emptySnapshot(), etag: null };
 
   try {
-    return normalizeSnapshot(JSON.parse(await object.text()));
+    return {
+      snapshot: normalizeSnapshot(JSON.parse(await object.text())),
+      etag: object.etag ?? null,
+    };
   } catch {
-    return emptySnapshot();
+    return { snapshot: emptySnapshot(), etag: object.etag ?? null };
   }
+}
+
+export async function readServiceStatusSnapshot(bucket) {
+  return (await readSnapshotState(bucket)).snapshot;
 }
 
 export async function getServiceStatusOverview(bucket) {
@@ -139,7 +146,8 @@ export async function refreshServiceStatusBatch(bucket, { siteUrl, batchIndex } 
   const baseUrl = String(siteUrl || "https://ip.qfj-homelab.net").replace(/\/+$/, "");
   setUpstreamUserAgent(`MyIP/8.4.0/${baseUrl}`);
 
-  const snapshot = await readServiceStatusSnapshot(bucket);
+  const snapshotState = await readSnapshotState(bucket);
+  const snapshot = snapshotState.snapshot;
   const batchCount = SERVICE_STATUS_BATCH_COUNT;
   const selectedBatch = batchIndex === undefined ? snapshot.nextBatch : batchIndex;
   if (!Number.isInteger(selectedBatch) || selectedBatch < 0 || selectedBatch >= batchCount) {
@@ -159,25 +167,64 @@ export async function refreshServiceStatusBatch(bucket, { siteUrl, batchIndex } 
     for (const provider of updated) providersById.set(provider.id, provider);
   }
 
-  const updatedAt = new Date().toISOString();
+  const updatedProviders = selected.map((provider) => providersById.get(provider.id));
   const nextBatch = (selectedBatch + 1) % batchCount;
-  const nextSnapshot = {
-    version: SNAPSHOT_VERSION,
-    updatedAt,
-    nextBatch,
-    providers: STATUS_PROVIDERS.map((provider) =>
-      providersById.get(provider.id) ?? unknownProvider(provider),
-    ),
-  };
+  let expectedEtag = snapshotState.etag;
+  let nextSnapshot = null;
+  let updatedAt = null;
+  let written = false;
 
-  await bucket.put(SERVICE_STATUS_OBJECT_KEY, JSON.stringify(nextSnapshot), {
-    httpMetadata: { contentType: "application/json; charset=utf-8" },
-    customMetadata: {
-      updatedAt,
-      nextBatch: String(nextBatch),
-      providerCount: String(nextSnapshot.providers.length),
-    },
-  });
+  // R2 conditional writes prevent two visitors refreshing different batches
+  // from overwriting each other's provider updates. On a conflict, re-read
+  // the latest snapshot, merge this batch, and retry with its current ETag.
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    updatedAt = new Date().toISOString();
+    const baseSnapshot = attempt === 0 ? snapshot : (await readSnapshotState(bucket)).snapshot;
+    if (attempt > 0) {
+      const latestState = await readSnapshotState(bucket);
+      expectedEtag = latestState.etag;
+      const mergedById = new Map(latestState.snapshot.providers.map((provider) => [provider.id, provider]));
+      for (const provider of updatedProviders) mergedById.set(provider.id, provider);
+      nextSnapshot = {
+        version: SNAPSHOT_VERSION,
+        updatedAt,
+        nextBatch,
+        providers: STATUS_PROVIDERS.map((provider) =>
+          mergedById.get(provider.id) ?? unknownProvider(provider),
+        ),
+      };
+    } else {
+      nextSnapshot = {
+        version: SNAPSHOT_VERSION,
+        updatedAt,
+        nextBatch,
+        providers: STATUS_PROVIDERS.map((provider) =>
+          providersById.get(provider.id) ?? unknownProvider(provider),
+        ),
+      };
+    }
+
+    const options = {
+      httpMetadata: { contentType: "application/json; charset=utf-8" },
+      customMetadata: {
+        updatedAt,
+        nextBatch: String(nextBatch),
+        providerCount: String(nextSnapshot.providers.length),
+      },
+      onlyIf: expectedEtag
+        ? { etagMatches: expectedEtag }
+        : { etagDoesNotMatch: "*" },
+    };
+    const result = await bucket.put(SERVICE_STATUS_OBJECT_KEY, JSON.stringify(nextSnapshot), options);
+    if (result) {
+      written = true;
+      break;
+    }
+  }
+
+  if (!written || !nextSnapshot) {
+    throw new Error("Service Status snapshot changed repeatedly during refresh");
+  }
 
   return {
     updatedAt,
