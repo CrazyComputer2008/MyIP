@@ -125,6 +125,14 @@ describe("Worker Service Status R2 snapshot", () => {
     assert.ok(snapshot.providers.every((provider) => provider.indicator === "none"));
     const detail = await getServiceStatusDetail(bucket, STATUS_PROVIDERS[0].id);
     assert.equal(detail.components[0].name, "API");
+
+    const callsBeforeCooldownCheck = requested.length;
+    const cooldown = await refreshServiceStatusBatch(bucket, {
+      batchIndex: 0, runId: "cooldown-sweep-0001",
+    });
+    assert.equal(cooldown.skipped, true);
+    assert.equal(cooldown.skipReason, "cooldown");
+    assert.equal(requested.length, callsBeforeCooldownCheck);
   });
 
   it("requires refresh batches to run in order under the same run ID", async () => {
@@ -212,6 +220,33 @@ describe("Worker Service Status R2 snapshot", () => {
     const again = await refreshServiceStatusProviderDetail(bucket, "chatgpt");
     assert.deepEqual(again.components, detail.components);
     assert.equal(requested.length, 3, "detail cooldown should serve R2 instead of querying upstream again");
+  });
+
+  it("prevents concurrent visitors from duplicating the same provider detail request", async () => {
+    const bucket = new MemoryBucket();
+    const requested = [];
+    let releaseFetch;
+    const fetchGate = new Promise((resolve) => { releaseFetch = resolve; });
+    globalThis.fetch = async (url) => {
+      requested.push(String(url));
+      await fetchGate;
+      return upstreamResponse(url);
+    };
+
+    const leader = refreshServiceStatusProviderDetail(bucket, "chatgpt");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(requested.length, 3);
+
+    const follower = await refreshServiceStatusProviderDetail(bucket, "chatgpt");
+    assert.equal(follower.id, "chatgpt");
+    assert.equal(requested.length, 3);
+
+    releaseFetch();
+    const result = await leader;
+    assert.equal(result.indicator, "none");
+    assert.equal(requested.length, 3);
+    const cached = await getServiceStatusDetail(bucket, "chatgpt");
+    assert.equal(cached.indicator, "none");
   });
 
   it("retries a transient Replit Statuspage API failure once", async () => {
