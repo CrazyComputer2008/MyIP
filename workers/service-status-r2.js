@@ -353,6 +353,10 @@ async function refreshProvider(provider, previous) {
     entry.latestIssueAt = previous.latestIssueAt ?? null;
   }
 
+  // The overview sweep already fetches components and incidents, so detail
+  // expansion can reuse this provider-level freshness marker without another
+  // upstream round trip.
+  entry.checkedAt = new Date().toISOString();
   return entry;
 }
 
@@ -370,6 +374,11 @@ export async function refreshServiceStatusProviderDetail(bucket, id, { siteUrl }
 
   const snapshot = await readServiceStatusSnapshot(bucket);
   const previous = snapshot.providers.find((item) => item.id === id) ?? unknownProvider(provider);
+  const checkedAt = Date.parse(previous.checkedAt || "");
+  if (Number.isFinite(checkedAt) && Date.now() - checkedAt < DETAIL_COOLDOWN_MS) {
+    return previous;
+  }
+
   const owner = `detail-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const lock = await claimDetailRefresh(bucket, id, owner);
 
