@@ -48,7 +48,7 @@ afterEach(() => {
 });
 
 describe("Worker Service Status R2 snapshot", () => {
-  it("returns a complete, unknown snapshot before the first scheduled refresh", async () => {
+  it("returns a complete, unknown snapshot before the first live refresh", async () => {
     const bucket = new MemoryBucket();
     const snapshot = await readServiceStatusSnapshot(bucket);
     const overview = await getServiceStatusOverview(bucket);
@@ -107,7 +107,15 @@ describe("Worker Service Status R2 snapshot", () => {
     assert.equal(last.refreshed.length, STATUS_PROVIDERS.length % SERVICE_STATUS_BATCH_SIZE || SERVICE_STATUS_BATCH_SIZE);
     assert.equal(first.providers.length, STATUS_PROVIDERS.length);
     assert.equal(last.providers.length, STATUS_PROVIDERS.length);
-    assert.equal(requested.length, (first.refreshed.length + last.refreshed.length) * 2);
+    const requestedProviders = [
+      ...STATUS_PROVIDERS.slice(0, SERVICE_STATUS_BATCH_SIZE),
+      ...STATUS_PROVIDERS.slice((SERVICE_STATUS_BATCH_COUNT - 1) * SERVICE_STATUS_BATCH_SIZE),
+    ];
+    const expectedRequests = requestedProviders.reduce(
+      (count, provider) => count + (provider.platform === "incident.io" ? 3 : 2),
+      0,
+    );
+    assert.equal(requested.length, expectedRequests);
   });
 
   it("fetches a provider's components and incidents live when its detail is opened", async () => {
