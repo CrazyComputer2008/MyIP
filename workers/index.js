@@ -12,7 +12,7 @@ import { lookupMaxMindR2, getMaxMindStorageStatus } from "./maxmind-r2.js";
 import whoisHandler from "./whois.js";
 import dnsResolverHandler from "./dns-resolver.js";
 import { handleMacChecker, getOuiStorageStatus } from "./mac-checker.js";
-import { getServiceStatusOverview, getServiceStatusDetail, refreshServiceStatusBatch } from "./service-status-r2.js";
+import { SERVICE_STATUS_BATCH_COUNT, getServiceStatusOverview, refreshServiceStatusBatch, refreshServiceStatusProviderDetail } from "./service-status-r2.js";
 import { STATUS_PROVIDER_IDS } from "../server/service-status-providers.js";
 
 import ipLocateHandler from "../api/iplocate.js";
@@ -235,7 +235,25 @@ app.get("/api/configs", publicCache(60 * 60), async (_req, res) => {
 });
 
 
-app.get("/api/service-status", publicCache(30), async (_req, res) => {
+app.post("/api/service-status/refresh", async (req, res) => {
+  const rawBatch = req.query.batch;
+  const batchIndex = typeof rawBatch === "string" ? Number(rawBatch) : NaN;
+  if (!Number.isInteger(batchIndex) || batchIndex < 0 || batchIndex >= SERVICE_STATUS_BATCH_COUNT) {
+    return res.status(400).json({ error: "Invalid Service Status batch" });
+  }
+
+  try {
+    res.json(await refreshServiceStatusBatch(env.MYIP_DATASETS, {
+      siteUrl: process.env.VITE_SITE_URL || "https://ip.qfj-homelab.net",
+      batchIndex
+    }));
+  } catch (error) {
+    console.error("MyIP Service Status live refresh error:", error);
+    res.status(503).json({ error: "SERVICE_STATUS_UNAVAILABLE" });
+  }
+});
+
+app.get("/api/service-status", publicCache(5), async (_req, res) => {
   try {
     res.json(await getServiceStatusOverview(env.MYIP_DATASETS));
   } catch (error) {
@@ -244,21 +262,23 @@ app.get("/api/service-status", publicCache(30), async (_req, res) => {
   }
 });
 
-app.get("/api/service-status/detail", publicCache(30), async (req, res) => {
+app.get("/api/service-status/detail", async (req, res) => {
   const id = req.query.id;
   if (typeof id !== "string" || !STATUS_PROVIDER_IDS.has(id)) {
     return res.status(400).json({ error: "Invalid service provider" });
   }
 
   try {
-    const provider = await getServiceStatusDetail(env.MYIP_DATASETS, id);
+    const provider = await refreshServiceStatusProviderDetail(env.MYIP_DATASETS, id, {
+      siteUrl: process.env.VITE_SITE_URL || "https://ip.qfj-homelab.net"
+    });
     res.json({
       id,
       components: provider?.components ?? [],
       incidents: provider?.incidents ?? []
     });
   } catch (error) {
-    console.error("MyIP Service Status detail error:", error);
+    console.error("MyIP Service Status live detail error:", error);
     res.status(503).json({ error: "SERVICE_STATUS_UNAVAILABLE" });
   }
 });
@@ -335,14 +355,5 @@ app.listen(8787);
 export default {
   fetch(request) {
     return handleAsNodeRequest(8787, request);
-  },
-  async scheduled(controller, workerEnv) {
-    const result = await refreshServiceStatusBatch(workerEnv.MYIP_DATASETS, {
-      siteUrl: workerEnv.VITE_SITE_URL || "https://ip.qfj-homelab.net"
-    });
-    console.log("MyIP Service Status scheduled refresh:", JSON.stringify({
-      scheduledTime: controller.scheduledTime,
-      ...result
-    }));
   }
 };
