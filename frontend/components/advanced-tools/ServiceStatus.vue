@@ -170,7 +170,7 @@
 //
 // Not wired into the homepage's global-refresh orchestrator: it performs a
 // full live sweep on mount, after a long keep-alive suspension, and on Refresh.
-import { ref, reactive, computed, onMounted, onActivated } from 'vue';
+import { ref, reactive, computed, onMounted, onActivated, onDeactivated, onUnmounted } from 'vue';
 import { useMainStore } from '@/store';
 import { useI18n } from 'vue-i18n';
 import { trackEvent } from '@/utils/analytics';
@@ -462,14 +462,31 @@ const refresh = () => {
   reload();
 };
 
+// Refresh periodically only while this tool is active. Keep-alive navigation
+// pauses the timer; returning after five minutes triggers an immediate sweep.
+const LIVE_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+let autoRefreshTimer = null;
+const startAutoRefresh = () => {
+  if (autoRefreshTimer) return;
+  autoRefreshTimer = setInterval(() => {
+    if (!loading.value) reload();
+  }, LIVE_REFRESH_INTERVAL_MS);
+};
+const stopAutoRefresh = () => {
+  if (!autoRefreshTimer) return;
+  clearInterval(autoRefreshTimer);
+  autoRefreshTimer = null;
+};
+
 onMounted(() => {
   loadOverview();
+  startAutoRefresh();
 });
 
-// When a kept-alive page returns after five minutes, run a new live sweep.
-// The first activation follows mount, when no pull has completed yet.
-const LIVE_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 onActivated(() => {
   if (lastRefreshedAt.value && Date.now() - lastRefreshedAt.value >= LIVE_REFRESH_INTERVAL_MS) reload();
+  startAutoRefresh();
 });
+onDeactivated(stopAutoRefresh);
+onUnmounted(stopAutoRefresh);
 </script>
