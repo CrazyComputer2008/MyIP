@@ -121,26 +121,19 @@ The `wp-statistics/GeoLite2-City` repository identifies the included data as Max
 
 Bulk IP Lookup uses the same R2-backed MaxMind City and ASN databases, with the optional Country database as a fallback when a City record has no country. Each request accepts up to 40 IPs; the frontend splits larger runs into sequential requests. The 40-IP limit is a request-size guard, not a provider API quota. Bulk lookups do not consume IP2Location.io queries.
 
-## Workers Builds runtime credential bridge
+## Worker runtime variables and secrets
 
-Workers Builds **Build variables and secrets** are available to the CI build/deploy command only; they are not automatically bound to the deployed Worker runtime. This repository includes `scripts/deploy-worker.js` to bridge the two scopes without committing credential values.
+Workers Builds variables and secrets are available only to the CI build/deploy commands; they are not copied into the deployed Worker runtime by this repository. The deployment uses Wrangler directly and does not include a Build-to-Runtime credential bridge script.
 
-Configure Workers Builds as follows:
+Configure application credentials separately under **Cloudflare Dashboard → Workers & Pages → myip → Settings → Variables and Secrets**. Store API keys and tokens as Runtime Secrets; use plain-text Runtime Variables only for non-sensitive values such as account IDs, namespace IDs and API endpoints.
 
-- Build command: `pnpm run build`
-- Production Deploy command: `pnpm run deploy:worker`
-- Production branch: `cloudflare`
-- Build variables and secrets:
-  - Secret: `IPINFO_API_KEY`
-  - Secret: `IPAPIIS_API_KEY`
-  - Secret: `IP2LOCATION_API_KEY`
-  - Secret: `CLOUDFLARE_API_KEY`
-  - Variable: `CLOUDFLARE_ACCOUNT_ID`
-  - Variable: `CLOUDFLARE_KV_NAMESPACE_ID`
+Some values have separate build-time and runtime roles:
 
-The deploy script validates the six required CI values, creates a temporary Wrangler config that adds the two Cloudflare IDs as runtime variables, and passes API credentials to `wrangler deploy --secrets-file` so they become Worker runtime Secrets in the same deployment. Optional build secrets such as `GOOGLE_MAP_API_KEY`, `IPLOCATE_IO_API_KEY`, and `BIGDATACLOUD_API_KEY` are transferred when present. Temporary files are permission-restricted and deleted after deployment; values are never printed.
+- `NODE_VERSION` — Build configuration only.
+- `VITE_SITE_URL` — keep in Build configuration because Vite embeds it into the generated frontend, and in `wrangler.jsonc` for runtime use.
+- `CLOUDFLARE_ACCOUNT_ID` — keep in Build configuration when Wrangler uses it to select the deployment account. Add a separate Runtime Variable only when the report-sharing feature needs it.
 
-Do not use `npx wrangler deploy` as the Production Deploy command while expecting Workers Builds CI variables to become runtime bindings automatically. If you do not use branch previews, disable Preview Builds. If Preview Builds are enabled, the separate Preview command uses isolated Preview settings and requires its own `previews` configuration and secret provisioning; it does not inherit Production secrets.
+The Workers Builds deployment API token is separate from application API credentials and must remain configured in the Build settings.
 
 ## Optional individual IP lookup provider secrets
 
