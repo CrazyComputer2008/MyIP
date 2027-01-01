@@ -82,10 +82,24 @@ export async function getServiceStatusDetail(bucket, id) {
   return snapshot.providers.find((provider) => provider.id === id) ?? null;
 }
 
-async function fetchJson(url) {
-  const response = await fetchUpstream(url);
-  if (!response.ok) throw new Error(`upstream ${response.status}`);
-  return response.json();
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function fetchJson(url, { timeoutMs = 8000, retries = 0 } = {}) {
+  let lastError;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      const response = await fetchUpstream(url, {
+        timeoutMs,
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) throw new Error(`upstream ${response.status}`);
+      return await response.json();
+    } catch (error) {
+      lastError = error;
+      if (attempt < retries) await sleep(250);
+    }
+  }
+  throw lastError ?? new Error("upstream request failed");
 }
 
 async function refreshProvider(provider, previous) {
@@ -93,13 +107,30 @@ async function refreshProvider(provider, previous) {
     ? `${provider.api}/proxy/${new URL(provider.api).host}`
     : null;
 
-  const requests = [
-    fetchJson(`${provider.api}/api/v2/summary.json`),
-    fetchJson(`${provider.api}/api/v2/incidents.json`),
+  // Replit's public Statuspage API can respond more slowly from edge Workers.
+  // Give it one bounded retry while keeping the client refresh under 30 s.
+  const requestOptions = provider.id === "replit"
+    ? { timeoutMs: 10000, retries: 1 }
+    : undefined;
+  const urls = [
+    `${provider.api}/api/v2/summary.json`,
+    `${provider.api}/api/v2/incidents.json`,
   ];
-  if (structureUrl) requests.push(fetchJson(structureUrl));
+  if (structureUrl) urls.push(structureUrl);
 
-  const settled = await Promise.allSettled(requests);
+  const settled = await Promise.allSettled(urls.map((url) => fetchJson(url, requestOptions)));
+  settled.forEach((result, index) => {
+    if (result.status === "rejected") {
+      const reason = result.reason;
+      console.warn("MyIP Service Status upstream request failed", {
+        provider: provider.id,
+        endpoint: new URL(urls[index]).pathname,
+        error: reason?.name || "Error",
+        message: String(reason?.message ?? reason).slice(0, 180),
+      });
+    }
+  });
+
   const summaryJson = settled[0].status === "fulfilled" ? settled[0].value : null;
   const incidentsJson = settled[1].status === "fulfilled" ? settled[1].value : null;
   const structureJson = structureUrl && settled[2].status === "fulfilled" ? settled[2].value : null;
