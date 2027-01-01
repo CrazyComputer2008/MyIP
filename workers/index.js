@@ -1,5 +1,5 @@
 import express from "express";
-import { httpServerHandler } from "cloudflare:node";
+import { handleAsNodeRequest } from "cloudflare:node";
 import { env } from "cloudflare:workers";
 
 import { isValidDomain, isValidIP, isUsablePublicIP } from "../common/valid-ip.js";
@@ -332,10 +332,10 @@ app.use((error, _req, res, _next) => {
 
 app.listen(8787);
 
-const fetchHandler = httpServerHandler({ port: 8787 });
-
 export default {
-  fetch: fetchHandler,
+  fetch(request) {
+    return handleAsNodeRequest(8787, request);
+  },
   async scheduled(controller, workerEnv) {
     const result = await refreshServiceStatusBatch(workerEnv.MYIP_DATASETS, {
       siteUrl: workerEnv.VITE_SITE_URL || "https://ip.qfj-homelab.net"
